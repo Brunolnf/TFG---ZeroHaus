@@ -1,7 +1,7 @@
 # Solo las versiones de los plugins de Gradle (build.gradle.kts raíz).
 # Las dependencias de la app están declaradas en app/build.gradle.kts.
 [versions]
-agp = "9.5.0"
+agp = "9.5.3"
 kotlin = "2.4.21"
 
 [plugins]
