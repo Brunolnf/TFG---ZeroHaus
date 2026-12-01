@@ -108,7 +108,7 @@ dependencies {
 
     // Firebase
     // BOM 34: los módulos -ktx desaparecen (sus APIs Kotlin están en los principales)
-    implementation(platform("com.google.firebase:firebase-bom:35.1.0"))
+    implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-firestore")
     implementation("com.google.firebase:firebase-storage")
@@ -127,7 +127,7 @@ dependencies {
 
     // Stripe (pago con retención, bloque E): PaymentSheet. Versión fija; solo
     // modo test (ver STRIPE_PUBLISHABLE_KEY arriba).
-    implementation("com.stripe:stripe-android:23.25.1")
+    implementation("com.stripe:stripe-android:23.26.0")
 
     // Google Maps
     implementation("com.google.maps.android:maps-compose:9.0.1")
@@ -135,7 +135,7 @@ dependencies {
     implementation("com.google.android.gms:play-services-location:21.4.0")
 
     // Compose
-    implementation(platform("androidx.compose:compose-bom:2026.09.00"))
+    implementation(platform("androidx.compose:compose-bom:2026.11.01"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
@@ -174,7 +174,7 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
-    androidTestImplementation(platform("androidx.compose:compose-bom:2026.09.00"))
+    androidTestImplementation(platform("androidx.compose:compose-bom:2026.11.01"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
