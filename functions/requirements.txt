@@ -2,13 +2,13 @@
 # con cambios incompatibles. Dependabot (pip) propone las subidas.
 firebase-functions==0.6.0
 # 7.7+: envío de push al ID de instalación (Message.fid)
-firebase-admin==7.7.0
+firebase-admin==7.8.0
 # tzdata: necesario en Windows para que scheduler_fn.Timezone resuelva
 # zonas IANA (Linux/Cloud Functions ya las trae). Sin esto, el deploy
 # falla localmente al hacer el análisis del codebase.
 tzdata==2026.6
 # Gemini en Vertex AI (consejos del informe y lectura de facturas)
-google-genai==2.33.0
+google-genai==3.6.1
 # Pago con retención (pagos.py). La versión de la API de Stripe va fijada en
 # pagos.STRIPE_API_VERSION: al subir el SDK, revisarla con él
-stripe==16.1.0
+stripe==17.1.0
