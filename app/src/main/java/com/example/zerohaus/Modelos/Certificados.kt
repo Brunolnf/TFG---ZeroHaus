@@ -3,6 +3,7 @@ package com.example.zerohaus.Modelos
 import com.google.firebase.storage.StorageException
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
@@ -100,7 +101,8 @@ data class Certificado(
     val creado: Long,
     val decidido: Long,
     val motivoRechazo: String,
-    val final: DatosFinalesCertificado?
+    val final: DatosFinalesCertificado?,
+    val caducaEn: Long? = null      // ms; solo en aprobados con caducidad (lo usa el servidor para retirarlos)
 ) {
     companion object {
         /** Los tiempos ya vienen en ms (el repositorio convierte los Timestamp). */
@@ -121,7 +123,8 @@ data class Certificado(
                     entidad = (it["entidad"] as? String).orEmpty(),
                     caducidad = (it["caducidad"] as? String)?.takeIf { c -> c.isNotBlank() }
                 )
-            }
+            },
+            caducaEn = (d["caducaEn"] as? Number)?.toLong()
         )
     }
 }
@@ -230,19 +233,21 @@ object ArchivoCertificado {
 
 /** Cómo se pintan estado y caducidad. */
 object PresentacionCertificado {
-    private const val DIA_MS = 24L * 60 * 60 * 1000
     private val FORMATO = DateTimeFormatter.ofPattern("dd/MM/yyyy")
 
     enum class Vigencia { SIN_CADUCIDAD, VIGENTE, CADUCADO }
 
-    /** Una caducidad (a medianoche UTC de su día) vale hasta que termina ese día. */
+    /**
+     * El servidor guarda la caducidad como el último milisegundo de ese día en
+     * Madrid: vale hasta entonces (incluido).
+     */
     fun vigencia(caducidad: Long?, ahora: Long): Vigencia = when {
         caducidad == null -> Vigencia.SIN_CADUCIDAD
-        ahora < caducidad + DIA_MS -> Vigencia.VIGENTE
+        ahora <= caducidad -> Vigencia.VIGENTE
         else -> Vigencia.CADUCADO
     }
 
-    /** dd/MM/yyyy en UTC (las caducidades son fechas sin hora). */
+    /** dd/MM/yyyy en UTC: el último ms del día en Madrid cae siempre en ese mismo día UTC. */
     fun fecha(ms: Long): String = FORMATO.format(Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC))
 
     /** «AAAA-MM-DD» → dd/MM/yyyy; si no es una fecha válida se devuelve tal cual. */
@@ -276,12 +281,48 @@ object DecisionCertificado {
     fun caducidadPasada(texto: String, ahora: Long): Boolean {
         val t = texto.trim()
         if (t.isEmpty() || !caducidadValida(t)) return false
-        val fin = LocalDate.parse(t).plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-        return ahora >= fin
+        val fin = LocalDate.parse(t).plusDays(1).atStartOfDay(ZoneId.of("Europe/Madrid")).toInstant().toEpochMilli() - 1
+        return ahora > fin
     }
 
     fun puedeAprobar(entidad: String, caducidad: String): Boolean =
         entidad.isNotBlank() && entidad.trim().length <= ENTIDAD_MAX && caducidadValida(caducidad)
 
     fun puedeRechazar(motivo: String): Boolean = motivo.isNotBlank() && motivo.trim().length <= MOTIVO_MAX
+
+    /**
+     * Datos de `certificados_decidir`. Al aprobar, `caducidad` va siempre y a
+     * `null` significa «no caduca» (sin el campo el servidor usaría la propuesta);
+     * tipo y entidad van con lo que dejó el formulario. Al rechazar solo va el motivo.
+     */
+    fun datosDecision(
+        certId: String, aprobar: Boolean, motivo: String?, tipo: String?, entidad: String?, caducidad: String?
+    ): Map<String, Any?> = if (aprobar) mapOf(
+        "certId" to certId, "decision" to "aprobar",
+        "tipo" to tipo, "entidad" to entidad?.trim(),
+        "caducidad" to caducidad?.trim()?.takeIf { it.isNotEmpty() }
+    ) else mapOf("certId" to certId, "decision" to "rechazar", "motivo" to motivo?.trim().orEmpty())
+}
+
+/** Errores de `certificados_decidir`, en español fijo (el panel de admin no se traduce). */
+object ErroresDecisionCertificado {
+    val TEXTOS: Map<String, String> = mapOf(
+        "decision_no_valida" to "Decisión no válida.",
+        "datos_no_validos" to "Tipo, entidad, caducidad o motivo no válidos.",
+        "caducado" to "La caducidad ya ha pasado: no se puede aprobar (rechaza o corrige la fecha).",
+        "cert_no_encontrado" to "El certificado ya no existe.",
+        "cert_ya_decidido" to "Este certificado ya estaba decidido.",
+        "cert_propio" to "No puedes decidir sobre un certificado propio.",
+        "perfil_no_encontrado" to "El perfil profesional ya no existe: rechaza el certificado."
+    )
+
+    fun texto(motivo: String?): String? = TEXTOS[motivo]
+
+    /** Tras estos dos la lista está desfasada: se refresca. */
+    fun refrescaLista(motivo: String?): Boolean = motivo == "cert_ya_decidido" || motivo == "cert_no_encontrado"
+}
+
+sealed interface ResultadoDecision {
+    data object Ok : ResultadoDecision
+    data class Error(val motivo: String?, val error: ErrorCertificado) : ResultadoDecision
 }

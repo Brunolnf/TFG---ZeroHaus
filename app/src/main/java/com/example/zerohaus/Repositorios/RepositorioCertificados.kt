@@ -9,6 +9,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import com.google.firebase.storage.StorageException
+import com.example.zerohaus.Modelos.DecisionCertificado
+import com.example.zerohaus.Modelos.ResultadoDecision
 import com.example.zerohaus.Modelos.RespuestaEnvio
 import com.example.zerohaus.Modelos.ServicioCertificados
 import com.example.zerohaus.Modelos.ArchivoCertificado
@@ -165,14 +167,13 @@ class RepositorioCertificados : ServicioCertificados {
         tipo: String? = null,
         entidad: String? = null,
         caducidad: String? = null
-    ): ResultadoCertificado<Unit> {
-        val datos = hashMapOf<String, Any>("certId" to certId, "decision" to if (aprobar) "aprobar" else "rechazar")
-        motivo?.let { datos["motivo"] = it }
-        tipo?.let { datos["tipo"] = it }
-        entidad?.let { datos["entidad"] = it }
-        caducidad?.let { datos["caducidad"] = it }
+    ): ResultadoDecision {
+        val datos = HashMap(DecisionCertificado.datosDecision(certId, aprobar, motivo, tipo, entidad, caducidad))
         val r = esperar(functions.getHttpsCallable("certificados_decidir").call(datos))
-        return if (r.isSuccess) ResultadoCertificado.Ok(Unit) else fallo("certificados_decidir", r.exceptionOrNull())
+        if (r.isSuccess) return ResultadoDecision.Ok
+        val e = r.exceptionOrNull()
+        val error = (fallo("certificados_decidir", e)).error
+        return ResultadoDecision.Error(ErroresCertificado.motivo((e as? FirebaseFunctionsException)?.details), error)
     }
 
     /**

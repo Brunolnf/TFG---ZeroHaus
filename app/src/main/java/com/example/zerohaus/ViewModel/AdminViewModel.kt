@@ -9,7 +9,8 @@ import android.net.Uri
 import com.example.zerohaus.Modelos.ArchivoCertificado
 import com.example.zerohaus.Modelos.Certificado
 import com.example.zerohaus.Modelos.DecisionDisputa
-import com.example.zerohaus.Modelos.ResultadoCertificado
+import com.example.zerohaus.Modelos.ErroresDecisionCertificado
+import com.example.zerohaus.Modelos.ResultadoDecision
 import com.example.zerohaus.Repositorios.RepositorioCertificados
 import com.example.zerohaus.Util.textoErrorCertificado
 import com.example.zerohaus.Modelos.Denuncia
@@ -110,6 +111,13 @@ class AdminViewModel : ViewModel() {
         }
     }
 
+    /** La lista estaba desfasada: se quita el certificado y se vuelve a escuchar. */
+    private fun refrescarCertificados(cert: Certificado) {
+        certificados.removeAll { it.id == cert.id }
+        listenerCertificados?.remove(); listenerCertificados = null
+        escucharCertificados()
+    }
+
     /** Aprueba (con los datos corregidos) o rechaza (con motivo). El servidor comprueba que soy administrador. */
     fun decidirCertificado(
         cert: Certificado, aprobar: Boolean,
@@ -118,9 +126,12 @@ class AdminViewModel : ViewModel() {
         if (decidiendoCertificado.value != null) return
         decidiendoCertificado.value = cert.id
         viewModelScope.launch {
-            when (val r = repoCertificados.decidir(cert.id, aprobar, motivo?.trim(), tipo, entidad?.trim(), caducidad?.trim()?.ifEmpty { null })) {
-                is ResultadoCertificado.Ok -> mensaje.value = if (aprobar) "Certificado aprobado" else "Certificado rechazado"
-                is ResultadoCertificado.Error -> error.value = getCadenas("Español").textoErrorCertificado(r.error)
+            when (val r = repoCertificados.decidir(cert.id, aprobar, motivo, tipo, entidad, caducidad)) {
+                is ResultadoDecision.Ok -> mensaje.value = if (aprobar) "Certificado aprobado" else "Certificado rechazado"
+                is ResultadoDecision.Error -> {
+                    error.value = ErroresDecisionCertificado.texto(r.motivo) ?: getCadenas("Español").textoErrorCertificado(r.error)
+                    if (ErroresDecisionCertificado.refrescaLista(r.motivo)) refrescarCertificados(cert)
+                }
             }
             decidiendoCertificado.value = null
         }

@@ -5,6 +5,7 @@ import com.example.zerohaus.Modelos.Certificacion
 import com.example.zerohaus.Modelos.Certificado
 import com.example.zerohaus.Modelos.DecisionCertificado
 import com.example.zerohaus.Modelos.ErrorCertificado
+import com.example.zerohaus.Modelos.ErroresDecisionCertificado
 import com.example.zerohaus.Modelos.ErroresCertificado
 import com.example.zerohaus.Modelos.EstadoCertificado
 import com.example.zerohaus.Modelos.PresentacionCertificado
@@ -35,8 +36,8 @@ class CertificadosTest {
 
     private val es = getCadenas("Español")
     private val dia = 24L * 60 * 60 * 1000
-    // 2027-10-05T00:00Z
-    private val oct2027 = 1_822_694_400_000L
+    // Último milisegundo del 2027-10-05 en Madrid (CEST, UTC+2), como lo guarda el servidor
+    private val oct2027 = 1_822_694_400_000L + 22 * 3_600_000L - 1
 
     // ---- Validación del archivo ----
 
@@ -140,8 +141,8 @@ class CertificadosTest {
     @Test fun vigenciaHastaQueTerminaElDia() {
         assertEquals(Vigencia.SIN_CADUCIDAD, PresentacionCertificado.vigencia(null, oct2027))
         assertEquals(Vigencia.VIGENTE, PresentacionCertificado.vigencia(oct2027, oct2027 - dia))
-        assertEquals(Vigencia.VIGENTE, PresentacionCertificado.vigencia(oct2027, oct2027 + dia - 1))
-        assertEquals(Vigencia.CADUCADO, PresentacionCertificado.vigencia(oct2027, oct2027 + dia))
+        assertEquals(Vigencia.VIGENTE, PresentacionCertificado.vigencia(oct2027, oct2027))
+        assertEquals(Vigencia.CADUCADO, PresentacionCertificado.vigencia(oct2027, oct2027 + 1))
     }
 
     @Test fun fechasEnUtcSinDesfaseDeZonaHoraria() {
@@ -351,8 +352,8 @@ class CertificadosTest {
     }
 
     @Test fun avisaDeCaducidadPasadaSinImpedirAprobar() {
-        assertTrue(DecisionCertificado.caducidadPasada("2027-10-05", oct2027 + dia))
-        assertFalse(DecisionCertificado.caducidadPasada("2027-10-05", oct2027 + dia - 1))
+        assertTrue(DecisionCertificado.caducidadPasada("2027-10-05", oct2027 + 1))
+        assertFalse(DecisionCertificado.caducidadPasada("2027-10-05", oct2027))
         assertFalse(DecisionCertificado.caducidadPasada("", oct2027))
         assertFalse(DecisionCertificado.caducidadPasada("basura", oct2027))
         assertTrue(DecisionCertificado.puedeAprobar("Colegio", "2000-01-01"))
@@ -371,5 +372,45 @@ class CertificadosTest {
         val completo = t.copy(certificaciones = Certificacion.listaDe(crudo["certificaciones"]))
         assertEquals(listOf("a"), completo.certificaciones.map { it.certId })
         assertEquals(oct2027, completo.certificaciones[0].caducidad)
+    }
+
+    // ---- Contrato con certificados_decidir ----
+
+    @Test fun aprobarMandaCaducidadNullSiNoCaduca() {
+        val d = DecisionCertificado.datosDecision("c1", true, "ignorado", "gas", " Colegio ", "  ")
+        assertTrue(d.containsKey("caducidad"))
+        assertNull(d["caducidad"])
+        assertEquals("Colegio", d["entidad"])
+        assertEquals("gas", d["tipo"])
+        assertFalse(d.containsKey("motivo"))
+        assertEquals("2027-10-05", DecisionCertificado.datosDecision("c1", true, null, "gas", "E", "2027-10-05")["caducidad"])
+    }
+
+    @Test fun rechazarSoloMandaMotivo() {
+        val d = DecisionCertificado.datosDecision("c1", false, " Ilegible ", "gas", "E", "2027-10-05")
+        assertEquals(mapOf("certId" to "c1", "decision" to "rechazar", "motivo" to "Ilegible"), d)
+    }
+
+    @Test fun cadaMotivoDeDecidirTieneTextoYSoloDosRefrescan() {
+        listOf("decision_no_valida", "datos_no_validos", "caducado", "cert_no_encontrado", "cert_ya_decidido", "cert_propio", "perfil_no_encontrado")
+            .forEach { assertTrue(it, !ErroresDecisionCertificado.texto(it).isNullOrBlank()) }
+        assertNull(ErroresDecisionCertificado.texto("otro"))
+        assertTrue(ErroresDecisionCertificado.refrescaLista("cert_ya_decidido"))
+        assertTrue(ErroresDecisionCertificado.refrescaLista("cert_no_encontrado"))
+        assertFalse(ErroresDecisionCertificado.refrescaLista("caducado"))
+    }
+
+    @Test fun leeUnCertificadoDecididoComoLoGuardaElServidor() {
+        val c = Certificado.deMapa("c1", mapOf(
+            "uid" to "u", "tecnicoId" to "u", "ruta" to "certificados/u/c1.pdf", "estado" to "aprobado",
+            "propuesta" to mapOf("entidad" to "E", "tipo" to "gas", "caducidad" to "2027-10-05"),   // sin titular ni número
+            "final" to mapOf("tipo" to "gas", "entidad" to "E2", "caducidad" to "2027-10-05"),
+            "creado" to 1L, "decidido" to 2L, "caducaEn" to oct2027
+        ))
+        assertEquals(EstadoCertificado.APROBADO, c.estado)
+        assertEquals("", c.propuesta?.titular)
+        assertEquals("E2", c.final?.entidad)
+        assertEquals(oct2027, c.caducaEn)
+        assertEquals(2L, c.decidido)
     }
 }
