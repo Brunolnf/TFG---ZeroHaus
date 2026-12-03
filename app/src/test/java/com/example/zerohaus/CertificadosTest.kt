@@ -17,7 +17,6 @@ import com.example.zerohaus.Util.getCadenas
 import com.example.zerohaus.Util.textoDistintivo
 import com.example.zerohaus.Util.textoErrorCertificado
 import com.example.zerohaus.Util.tipoCertificado
-import com.example.zerohaus.Modelos.EnvioPendiente
 import com.example.zerohaus.Modelos.FlujoEnvioCertificado
 import com.example.zerohaus.Modelos.PropuestaCertificado
 import com.example.zerohaus.Modelos.RespuestaEnvio
@@ -278,11 +277,21 @@ class CertificadosTest {
         f.lecturas += ResultadoCertificado.Error(ErrorCertificado.IA_NO_DISPONIBLE)
         f.lecturas += ok
         assertTrue(flujo.enviar("pdf", bytes) is ResultadoCertificado.Error)
-        assertEquals(EnvioPendiente("id1", "pdf"), flujo.pendiente)
-        assertTrue(flujo.enviar("jpg", bytes) is ResultadoCertificado.Ok)
+        assertEquals("id1", flujo.pendiente?.certId)
+        assertTrue(flujo.enviar("pdf", bytes) is ResultadoCertificado.Ok)
         assertEquals(1, f.subidas)
         assertEquals(listOf("id1", "id1"), f.llamadasA)
         assertNull(flujo.pendiente)
+    }
+
+    @Test fun otroArchivoEnElReintentoUsaUnCertIdNuevo() = runBlocking {
+        val f = Falso(); val flujo = FlujoEnvioCertificado(f)
+        f.lecturas += ResultadoCertificado.Error(ErrorCertificado.IA_NO_DISPONIBLE)
+        flujo.enviar("pdf", bytes)
+        f.lecturas += ok
+        flujo.enviar("pdf", byteArrayOf(9, 9, 9))
+        assertEquals(listOf("id1", "id2"), f.llamadasA)
+        assertEquals(2, f.subidas)
     }
 
     @Test fun siElArchivoNoSeSubioElReintentoLoSubeConElMismoId() = runBlocking {

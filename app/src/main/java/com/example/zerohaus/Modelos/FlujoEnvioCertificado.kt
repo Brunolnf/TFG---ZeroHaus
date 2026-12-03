@@ -4,7 +4,7 @@ package com.example.zerohaus.Modelos
 data class RespuestaEnvio(val propuesta: PropuestaCertificado?, val coincideNombre: Boolean?)
 
 /** La última subida que aún no se ha procesado: un reintento la reutiliza en vez de duplicarla. */
-data class EnvioPendiente(val certId: String, val ext: String)
+data class EnvioPendiente(val certId: String, val ext: String, val huella: String = "")
 
 /** Lo que el flujo necesita de Storage, Functions y Firestore (la implementación real está en RepositorioCertificados). */
 interface ServicioCertificados {
@@ -31,8 +31,11 @@ class FlujoEnvioCertificado(private val servicio: ServicioCertificados) {
         private set
 
     suspend fun enviar(ext: String, bytes: ByteArray): ResultadoCertificado<RespuestaEnvio> {
-        val previo = pendiente
-        val actual = previo ?: EnvioPendiente(servicio.nuevoId(), ext)
+        // Solo se reutiliza el pendiente con el mismo archivo: otro distinto lleva un certId nuevo
+        // (el anterior lo borra la limpieza del servidor)
+        val huella = huellaDe(bytes)
+        val previo = pendiente?.takeIf { it.huella == huella }
+        val actual = previo ?: EnvioPendiente(servicio.nuevoId(), ext, huella)
         pendiente = actual
 
         val yaSubido = previo != null && servicio.existeArchivo(actual.certId, actual.ext) == true
@@ -54,4 +57,7 @@ class FlujoEnvioCertificado(private val servicio: ServicioCertificados) {
             }
         }
     }
+
+    private fun huellaDe(bytes: ByteArray): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 }
