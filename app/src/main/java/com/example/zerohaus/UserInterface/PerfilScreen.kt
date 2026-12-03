@@ -240,6 +240,7 @@ fun PerfilScreen(
                         }
                     }
 
+                    SeccionCertificaciones()
                 }
 
                 val esTecnico = estado.esProfesional

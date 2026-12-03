@@ -4,7 +4,11 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.zerohaus.Modelos.Certificado
 import com.example.zerohaus.Modelos.DecisionDisputa
+import com.example.zerohaus.Modelos.ResultadoCertificado
+import com.example.zerohaus.Repositorios.RepositorioCertificados
+import com.example.zerohaus.Util.textoErrorCertificado
 import com.example.zerohaus.Modelos.Denuncia
 import com.example.zerohaus.Modelos.Pago
 import com.example.zerohaus.Modelos.PresentacionPagos
@@ -44,6 +48,14 @@ class AdminViewModel : ViewModel() {
     /** Pago cuya resolución está en curso (desactiva sus botones). */
     val resolviendo = mutableStateOf<String?>(null)
 
+    // Certificados pendientes de revisar (bloque F)
+    private val repoCertificados by lazy { RepositorioCertificados() }
+    private var listenerCertificados: ListenerRegistration? = null
+    val certificados = mutableStateListOf<Certificado>()
+    val cargandoCertificados = mutableStateOf(false)
+    /** Certificado cuya decisión está en curso (desactiva sus botones). */
+    val decidiendoCertificado = mutableStateOf<String?>(null)
+
     val usuarios = mutableStateListOf<Usuario>()
     val cargando = mutableStateOf(false)
     val error = mutableStateOf<String?>(null)
@@ -79,6 +91,43 @@ class AdminViewModel : ViewModel() {
                 // Al cerrar sesión también falla (permisos): no es un error que mostrar
                 if (FirebaseAuth.getInstance().currentUser != null) error.value = "No se pudieron cargar las denuncias"
             } else { denuncias.clear(); denuncias.addAll(lista) }
+        }
+    }
+
+    /** Escucha los certificados pendientes de revisar, los más antiguos primero. */
+    fun escucharCertificados() {
+        if (listenerCertificados != null) return
+        cargandoCertificados.value = true
+        listenerCertificados = repoCertificados.escucharPendientes { lista ->
+            cargandoCertificados.value = false
+            if (lista == null) {
+                listenerCertificados?.remove(); listenerCertificados = null
+                if (FirebaseAuth.getInstance().currentUser != null) error.value = "No se pudieron cargar los certificados"
+            } else { certificados.clear(); certificados.addAll(lista) }
+        }
+    }
+
+    /** Aprueba (con los datos corregidos) o rechaza (con motivo). El servidor comprueba que soy administrador. */
+    fun decidirCertificado(
+        cert: Certificado, aprobar: Boolean,
+        motivo: String? = null, tipo: String? = null, entidad: String? = null, caducidad: String? = null
+    ) {
+        if (decidiendoCertificado.value != null) return
+        decidiendoCertificado.value = cert.id
+        viewModelScope.launch {
+            when (val r = repoCertificados.decidir(cert.id, aprobar, motivo?.trim(), tipo, entidad?.trim(), caducidad?.trim()?.ifEmpty { null })) {
+                is ResultadoCertificado.Ok -> mensaje.value = if (aprobar) "Certificado aprobado" else "Certificado rechazado"
+                is ResultadoCertificado.Error -> error.value = getCadenas("Español").textoErrorCertificado(r.error)
+            }
+            decidiendoCertificado.value = null
+        }
+    }
+
+    /** URL de descarga del archivo del certificado, para abrirlo. */
+    fun urlCertificado(cert: Certificado, alTenerla: (String) -> Unit) {
+        viewModelScope.launch {
+            val url = repoCertificados.urlArchivo(cert.ruta)
+            if (url != null) alTenerla(url) else error.value = "No se pudo abrir el archivo (¿ya se borró?)"
         }
     }
 
@@ -152,6 +201,7 @@ class AdminViewModel : ViewModel() {
 
     override fun onCleared() {
         listenerDenuncias?.remove()
+        listenerCertificados?.remove()
         jobDisputas?.cancel()
         jobAtencion?.cancel()
         super.onCleared()

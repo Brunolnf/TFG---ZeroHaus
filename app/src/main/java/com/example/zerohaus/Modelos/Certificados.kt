@@ -1,0 +1,250 @@
+package com.example.zerohaus.Modelos
+
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
+
+/**
+ * Certificaciones de un profesional (bloque F). La app solo sube el archivo y
+ * llama a `certificados_enviar`; el servidor lee el documento, una persona lo
+ * revisa y solo el servidor escribe `/tecnicos/{id}.certificaciones`.
+ */
+
+/** Tipos de certificación del contrato con el servidor. */
+object TiposCertificado {
+    const val ELECTRICISTA = "electricista"
+    const val RITE = "rite"
+    const val CERTIFICADOR_ENERGETICO = "certificador_energetico"
+    const val GAS = "gas"
+    const val FOTOVOLTAICA = "fotovoltaica"
+    const val OTRO = "otro"
+
+    val TODOS = listOf(ELECTRICISTA, RITE, CERTIFICADOR_ENERGETICO, GAS, FOTOVOLTAICA, OTRO)
+
+    /** Un tipo desconocido (otra versión del servidor) se trata como «otro». */
+    fun normalizar(tipo: String?): String = tipo?.takeIf { it in TODOS } ?: OTRO
+}
+
+/** Una certificación aprobada, tal como la guarda el servidor en el perfil público. */
+data class Certificacion(
+    val certId: String,
+    val tipo: String,
+    val entidad: String,
+    val caducidad: Long?,       // ms; null = no caduca
+    val verificadoEn: Long?
+) {
+    companion object {
+        /** Lee la lista `certificaciones` de un perfil; ignora lo que no tenga la forma esperada. */
+        fun listaDe(valor: Any?): List<Certificacion> =
+            (valor as? List<*>).orEmpty().mapNotNull { (it as? Map<*, *>)?.let(::deMapa) }
+
+        private fun deMapa(m: Map<*, *>): Certificacion? {
+            val id = m["certId"] as? String ?: return null
+            return Certificacion(
+                certId = id,
+                tipo = TiposCertificado.normalizar(m["tipo"] as? String),
+                entidad = (m["entidad"] as? String).orEmpty(),
+                caducidad = (m["caducidad"] as? Number)?.toLong(),
+                verificadoEn = (m["verificadoEn"] as? Number)?.toLong()
+            )
+        }
+    }
+}
+
+/** Estado de revisión de un certificado enviado. */
+enum class EstadoCertificado(val clave: String) {
+    PENDIENTE("pendiente"), APROBADO("aprobado"), RECHAZADO("rechazado");
+
+    companion object {
+        /** Un estado desconocido se muestra como pendiente (lo más prudente: sin distintivo). */
+        fun desde(clave: String?): EstadoCertificado = entries.firstOrNull { it.clave == clave } ?: PENDIENTE
+    }
+}
+
+/** Lo que la IA ha leído del documento (solo es una propuesta). */
+data class PropuestaCertificado(
+    val titular: String,
+    val entidad: String,
+    val numero: String,
+    val tipo: String,
+    val caducidad: String?      // AAAA-MM-DD
+) {
+    companion object {
+        fun deMapa(m: Map<*, *>?): PropuestaCertificado? = m?.let {
+            PropuestaCertificado(
+                titular = (it["titular"] as? String).orEmpty(),
+                entidad = (it["entidad"] as? String).orEmpty(),
+                numero = (it["numero"] as? String).orEmpty(),
+                tipo = TiposCertificado.normalizar(it["tipo"] as? String),
+                caducidad = (it["caducidad"] as? String)?.takeIf { c -> c.isNotBlank() }
+            )
+        }
+    }
+}
+
+/** Datos definitivos tras la decisión del administrador. */
+data class DatosFinalesCertificado(val tipo: String, val entidad: String, val caducidad: String?)
+
+/** Un documento de `/certificados/{certId}`. */
+data class Certificado(
+    val id: String,
+    val uid: String,
+    val tecnicoId: String,
+    val ruta: String,
+    val estado: EstadoCertificado,
+    val propuesta: PropuestaCertificado?,
+    val coincideNombre: Boolean?,
+    val creado: Long,
+    val decidido: Long,
+    val motivoRechazo: String,
+    val final: DatosFinalesCertificado?
+) {
+    companion object {
+        /** Los tiempos ya vienen en ms (el repositorio convierte los Timestamp). */
+        fun deMapa(id: String, d: Map<String, Any?>): Certificado = Certificado(
+            id = id,
+            uid = (d["uid"] as? String).orEmpty(),
+            tecnicoId = (d["tecnicoId"] as? String).orEmpty(),
+            ruta = (d["ruta"] as? String).orEmpty(),
+            estado = EstadoCertificado.desde(d["estado"] as? String),
+            propuesta = PropuestaCertificado.deMapa(d["propuesta"] as? Map<*, *>),
+            coincideNombre = d["coincideNombre"] as? Boolean,
+            creado = (d["creado"] as? Number)?.toLong() ?: 0L,
+            decidido = (d["decidido"] as? Number)?.toLong() ?: 0L,
+            motivoRechazo = (d["motivoRechazo"] as? String).orEmpty(),
+            final = (d["final"] as? Map<*, *>)?.let {
+                DatosFinalesCertificado(
+                    tipo = TiposCertificado.normalizar(it["tipo"] as? String),
+                    entidad = (it["entidad"] as? String).orEmpty(),
+                    caducidad = (it["caducidad"] as? String)?.takeIf { c -> c.isNotBlank() }
+                )
+            }
+        )
+    }
+}
+
+/** Errores de subir o enviar un certificado; cada uno tiene su texto. */
+enum class ErrorCertificado {
+    NO_ES_PROFESIONAL, ARCHIVO_NO_VALIDO, DEMASIADO_GRANDE, ILEGIBLE, CUPO_IA, LIMITE,
+    IA_NO_DISPONIBLE, CERT_EXISTENTE, SIN_CONEXION, NO_DISPONIBLE
+}
+
+class ErrorCertificadoException(val tipo: ErrorCertificado) : Exception(tipo.name)
+
+sealed interface ResultadoCertificado<out T> {
+    data class Ok<T>(val valor: T) : ResultadoCertificado<T>
+    data class Error(val error: ErrorCertificado) : ResultadoCertificado<Nothing>
+}
+
+object ErroresCertificado {
+    /** `details.motivo` de `certificados_enviar` → error. */
+    val MOTIVOS: Map<String, ErrorCertificado> = mapOf(
+        "no_es_profesional" to ErrorCertificado.NO_ES_PROFESIONAL,
+        "archivo_no_valido" to ErrorCertificado.ARCHIVO_NO_VALIDO,
+        "ilegible" to ErrorCertificado.ILEGIBLE,
+        "cupo_ia" to ErrorCertificado.CUPO_IA,
+        "limite" to ErrorCertificado.LIMITE,
+        "ia_no_disponible" to ErrorCertificado.IA_NO_DISPONIBLE,
+        "cert_existente" to ErrorCertificado.CERT_EXISTENTE
+    )
+
+    fun motivo(detalles: Any?): String? = (detalles as? Map<*, *>)?.get("motivo") as? String
+
+    fun clasificar(esFalloDeRed: Boolean, codigo: String?, detalles: Any?): ErrorCertificado {
+        if (esFalloDeRed) return ErrorCertificado.SIN_CONEXION
+        MOTIVOS[motivo(detalles)]?.let { return it }
+        return when (codigo) {
+            "RESOURCE_EXHAUSTED" -> ErrorCertificado.LIMITE
+            "UNAVAILABLE" -> ErrorCertificado.SIN_CONEXION
+            else -> ErrorCertificado.NO_DISPONIBLE
+        }
+    }
+
+    /** Solo lo inesperado se registra en Crashlytics: lo demás es uso normal. */
+    fun esInesperado(error: ErrorCertificado): Boolean =
+        error == ErrorCertificado.NO_DISPONIBLE || error == ErrorCertificado.IA_NO_DISPONIBLE
+}
+
+/** Validación del archivo antes de subirlo (el servidor y Storage la repiten). */
+object ArchivoCertificado {
+    const val MAX_BYTES = 10L * 1024 * 1024
+
+    /** Extensión de Storage de un tipo MIME admitido, o null. */
+    fun extension(mime: String?): String? = when (mime) {
+        "application/pdf" -> "pdf"
+        "image/jpeg" -> "jpg"
+        "image/png" -> "png"
+        else -> null
+    }
+
+    /** Tipo MIME que lleva el archivo subido para cada extensión. */
+    fun mimeDe(ext: String): String? = when (ext) {
+        "pdf" -> "application/pdf"
+        "jpg" -> "image/jpeg"
+        "png" -> "image/png"
+        else -> null
+    }
+
+    /** null = válido. */
+    fun validar(mime: String?, tamano: Long): ErrorCertificado? = when {
+        extension(mime) == null -> ErrorCertificado.ARCHIVO_NO_VALIDO
+        tamano <= 0L -> ErrorCertificado.ARCHIVO_NO_VALIDO
+        tamano >= MAX_BYTES -> ErrorCertificado.DEMASIADO_GRANDE
+        else -> null
+    }
+
+    /** Lo elegido en el selector: PDF tal cual; imagen (o sin tipo, como la cámara) se reduce a JPEG. */
+    fun esImagenOSinTipo(mime: String?): Boolean = mime.isNullOrBlank() || mime.startsWith("image/")
+}
+
+/** Cómo se pintan estado y caducidad. */
+object PresentacionCertificado {
+    private const val DIA_MS = 24L * 60 * 60 * 1000
+    private val FORMATO = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+
+    enum class Vigencia { SIN_CADUCIDAD, VIGENTE, CADUCADO }
+
+    /** Una caducidad (a medianoche UTC de su día) vale hasta que termina ese día. */
+    fun vigencia(caducidad: Long?, ahora: Long): Vigencia = when {
+        caducidad == null -> Vigencia.SIN_CADUCIDAD
+        ahora < caducidad + DIA_MS -> Vigencia.VIGENTE
+        else -> Vigencia.CADUCADO
+    }
+
+    /** dd/MM/yyyy en UTC (las caducidades son fechas sin hora). */
+    fun fecha(ms: Long): String = FORMATO.format(Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC))
+
+    /** «AAAA-MM-DD» → dd/MM/yyyy; si no es una fecha válida se devuelve tal cual. */
+    fun fechaDeIso(iso: String): String = try {
+        FORMATO.format(LocalDate.parse(iso))
+    } catch (_: DateTimeParseException) { iso }
+
+    /** Las que se enseñan en el perfil público: sin las caducadas. */
+    fun visibles(certificaciones: List<Certificacion>, ahora: Long): List<Certificacion> =
+        certificaciones.filter { vigencia(it.caducidad, ahora) != Vigencia.CADUCADO }
+
+    /** El motivo solo acompaña a un rechazo; sin motivo, solo el estado. */
+    fun detalleRechazo(textoRechazado: String, motivo: String): String =
+        if (motivo.isBlank()) textoRechazado else "$textoRechazado: ${motivo.trim()}"
+}
+
+/** Formulario de decisión del administrador. */
+object DecisionCertificado {
+    const val MOTIVO_MAX = 300
+    const val ENTIDAD_MAX = 120
+
+    /** Vacío = sin caducidad. Si no, AAAA-MM-DD real. */
+    fun caducidadValida(texto: String): Boolean {
+        val t = texto.trim()
+        if (t.isEmpty()) return true
+        if (!Regex("""\d{4}-\d{2}-\d{2}""").matches(t)) return false
+        return try { LocalDate.parse(t); true } catch (_: DateTimeParseException) { false }
+    }
+
+    fun puedeAprobar(entidad: String, caducidad: String): Boolean =
+        entidad.isNotBlank() && entidad.trim().length <= ENTIDAD_MAX && caducidadValida(caducidad)
+
+    fun puedeRechazar(motivo: String): Boolean = motivo.isNotBlank() && motivo.trim().length <= MOTIVO_MAX
+}
