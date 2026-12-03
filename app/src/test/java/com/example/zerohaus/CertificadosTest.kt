@@ -17,7 +17,15 @@ import com.example.zerohaus.Util.getCadenas
 import com.example.zerohaus.Util.textoDistintivo
 import com.example.zerohaus.Util.textoErrorCertificado
 import com.example.zerohaus.Util.tipoCertificado
+import com.example.zerohaus.Modelos.EnvioPendiente
+import com.example.zerohaus.Modelos.FlujoEnvioCertificado
+import com.example.zerohaus.Modelos.PropuestaCertificado
+import com.example.zerohaus.Modelos.RespuestaEnvio
+import com.example.zerohaus.Modelos.ResultadoCertificado
+import com.example.zerohaus.Modelos.ServicioCertificados
 import com.google.firebase.firestore.util.CustomClassMapper
+import com.google.firebase.storage.StorageException
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -225,5 +233,134 @@ class CertificadosTest {
         assertFalse(datos.containsKey("certificaciones"))
         assertFalse(datos.containsKey("emailVerificado"))
         assertEquals("nuevo", datos["uid"])
+    }
+
+    // ---- Errores de Storage ----
+
+    @Test fun erroresDeStorageSeVenConSuMotivo() {
+        assertEquals(ErrorCertificado.SIN_CONEXION, ErroresCertificado.clasificarStorage(true, StorageException.ERROR_NOT_AUTHORIZED))
+        assertEquals(ErrorCertificado.SIN_CONEXION, ErroresCertificado.clasificarStorage(false, StorageException.ERROR_RETRY_LIMIT_EXCEEDED))
+        assertEquals(ErrorCertificado.SIN_PERMISO, ErroresCertificado.clasificarStorage(false, StorageException.ERROR_NOT_AUTHORIZED))
+        assertEquals(ErrorCertificado.SIN_PERMISO, ErroresCertificado.clasificarStorage(false, StorageException.ERROR_NOT_AUTHENTICATED))
+        assertEquals(ErrorCertificado.NO_DISPONIBLE, ErroresCertificado.clasificarStorage(false, StorageException.ERROR_UNKNOWN))
+        assertEquals(ErrorCertificado.NO_DISPONIBLE, ErroresCertificado.clasificarStorage(false, null))
+        assertTrue(ErroresCertificado.esInesperado(ErrorCertificado.SIN_PERMISO))
+        assertFalse(ErroresCertificado.esInesperado(ErrorCertificado.SIN_CONEXION))
+    }
+
+    // ---- Reintento sin duplicados ----
+
+    private class Falso : ServicioCertificados {
+        var ids = 0
+        val subidos = mutableSetOf<String>()
+        var subidas = 0
+        var lecturas = mutableListOf<ResultadoCertificado<RespuestaEnvio>>()
+        var enviado: RespuestaEnvio? = null
+        val llamadasA = mutableListOf<String>()
+        var falloSubida: ErrorCertificado? = null
+        override fun nuevoId() = "id${++ids}"
+        override suspend fun existeArchivo(certId: String, ext: String) = "$certId.$ext" in subidos
+        override suspend fun subir(certId: String, ext: String, bytes: ByteArray): ErrorCertificado? {
+            falloSubida?.let { return it }
+            subidas++; subidos += "$certId.$ext"; return null
+        }
+        override suspend fun pedirLectura(certId: String, ext: String): ResultadoCertificado<RespuestaEnvio> {
+            llamadasA += certId; return lecturas.removeAt(0)
+        }
+        override suspend fun leerEnviado(certId: String) = enviado
+    }
+
+    private val ok = ResultadoCertificado.Ok(RespuestaEnvio(null, true))
+    private val bytes = ByteArray(3)
+
+    @Test fun reintentarTrasFalloDelServidorNoVuelveASubir() = runBlocking {
+        val f = Falso(); val flujo = FlujoEnvioCertificado(f)
+        f.lecturas += ResultadoCertificado.Error(ErrorCertificado.IA_NO_DISPONIBLE)
+        f.lecturas += ok
+        assertTrue(flujo.enviar("pdf", bytes) is ResultadoCertificado.Error)
+        assertEquals(EnvioPendiente("id1", "pdf"), flujo.pendiente)
+        assertTrue(flujo.enviar("jpg", bytes) is ResultadoCertificado.Ok)
+        assertEquals(1, f.subidas)
+        assertEquals(listOf("id1", "id1"), f.llamadasA)
+        assertNull(flujo.pendiente)
+    }
+
+    @Test fun siElArchivoNoSeSubioElReintentoLoSubeConElMismoId() = runBlocking {
+        val f = Falso(); val flujo = FlujoEnvioCertificado(f)
+        f.falloSubida = ErrorCertificado.SIN_CONEXION
+        assertEquals(ErrorCertificado.SIN_CONEXION, (flujo.enviar("jpg", bytes) as ResultadoCertificado.Error).error)
+        f.falloSubida = null; f.lecturas += ok
+        flujo.enviar("jpg", bytes)
+        assertEquals(1, f.subidas)
+        assertEquals(listOf("id1"), f.llamadasA)
+        assertEquals(1, f.ids)
+    }
+
+    @Test fun certExistenteSeMuestraComoEnviado() = runBlocking {
+        val f = Falso(); val flujo = FlujoEnvioCertificado(f)
+        f.lecturas += ResultadoCertificado.Error(ErrorCertificado.LIMITE)
+        flujo.enviar("pdf", bytes)
+        f.lecturas += ResultadoCertificado.Error(ErrorCertificado.CERT_EXISTENTE)
+        f.enviado = RespuestaEnvio(PropuestaCertificado("A", "E", "1", "gas", null), false)
+        val r = flujo.enviar("pdf", bytes)
+        assertEquals(f.enviado, (r as ResultadoCertificado.Ok).valor)
+        assertNull(flujo.pendiente)
+    }
+
+    @Test fun certExistenteSinDocumentoSigueSiendoError() = runBlocking {
+        val f = Falso(); val flujo = FlujoEnvioCertificado(f)
+        f.lecturas += ResultadoCertificado.Error(ErrorCertificado.CERT_EXISTENTE)
+        assertTrue(flujo.enviar("pdf", bytes) is ResultadoCertificado.Error)
+    }
+
+    @Test fun errorDefinitivoPasaAUnCertIdNuevo() = runBlocking {
+        val f = Falso(); val flujo = FlujoEnvioCertificado(f)
+        f.lecturas += ResultadoCertificado.Error(ErrorCertificado.ILEGIBLE)
+        flujo.enviar("jpg", bytes)
+        assertNull(flujo.pendiente)
+        f.lecturas += ok
+        flujo.enviar("jpg", bytes)
+        assertEquals(listOf("id1", "id2"), f.llamadasA)
+        assertEquals(2, f.subidas)
+    }
+
+    @Test fun erroresDefinitivosYReintentables() {
+        listOf(ErrorCertificado.ILEGIBLE, ErrorCertificado.ARCHIVO_NO_VALIDO, ErrorCertificado.NO_ES_PROFESIONAL)
+            .forEach { assertTrue(it.esDefinitivo) }
+        listOf(ErrorCertificado.CUPO_IA, ErrorCertificado.LIMITE, ErrorCertificado.SIN_CONEXION, ErrorCertificado.IA_NO_DISPONIBLE)
+            .forEach { assertFalse(it.esDefinitivo) }
+    }
+
+    // ---- Archivo local del administrador ----
+
+    @Test fun soloSeDescargaDeLaCarpetaDeCertificados() {
+        assertTrue(ArchivoCertificado.rutaValida("certificados/uid1/abc123.pdf"))
+        assertEquals("abc123.jpg", ArchivoCertificado.nombreLocal("certificados/uid1/abc123.jpg"))
+        assertEquals("application/pdf", ArchivoCertificado.mimeDeNombre("abc123.pdf"))
+        listOf("chats/u/a.pdf", "certificados/../x/a.pdf", "certificados/u/a.exe", "certificados/u/a/b.pdf", "certificados/u/../../a.pdf", "")
+            .forEach { assertFalse(it, ArchivoCertificado.rutaValida(it)); assertNull(ArchivoCertificado.nombreLocal(it)) }
+    }
+
+    @Test fun avisaDeCaducidadPasadaSinImpedirAprobar() {
+        assertTrue(DecisionCertificado.caducidadPasada("2027-10-05", oct2027 + dia))
+        assertFalse(DecisionCertificado.caducidadPasada("2027-10-05", oct2027 + dia - 1))
+        assertFalse(DecisionCertificado.caducidadPasada("", oct2027))
+        assertFalse(DecisionCertificado.caducidadPasada("basura", oct2027))
+        assertTrue(DecisionCertificado.puedeAprobar("Colegio", "2000-01-01"))
+    }
+
+    // ---- Leer un Tecnico con certificaciones ----
+
+    @Test fun leerUnTecnicoConCertificacionesComoListaDeMapas() {
+        val crudo = mapOf(
+            "id" to "u", "uid" to "u", "nombre" to "Ana",
+            "certificaciones" to listOf(mapOf("certId" to "a", "tipo" to "gas", "entidad" to "E", "caducidad" to oct2027, "verificadoEn" to 1L))
+        )
+        val t = CustomClassMapper.convertToCustomClass(crudo, Tecnico::class.java, null)
+        assertEquals("Ana", t.nombre)
+        assertTrue(t.certificaciones.isEmpty())   // el modelo no lo lee: lo rellena el repositorio
+        val completo = t.copy(certificaciones = Certificacion.listaDe(crudo["certificaciones"]))
+        assertEquals(listOf("a"), completo.certificaciones.map { it.certId })
+        assertEquals(oct2027, completo.certificaciones[0].caducidad)
     }
 }

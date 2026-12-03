@@ -2,6 +2,15 @@ package com.example.zerohaus.Repositorios
 
 import android.content.Context
 import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.core.content.FileProvider
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import com.google.firebase.storage.StorageException
+import com.example.zerohaus.Modelos.RespuestaEnvio
+import com.example.zerohaus.Modelos.ServicioCertificados
 import com.example.zerohaus.Modelos.ArchivoCertificado
 import com.example.zerohaus.Modelos.Certificado
 import com.example.zerohaus.Modelos.ErrorCertificado
@@ -25,9 +34,6 @@ import com.google.firebase.storage.StorageMetadata
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
-/** Lo que devuelve `certificados_enviar`. */
-data class RespuestaEnvio(val propuesta: PropuestaCertificado?, val coincideNombre: Boolean?)
-
 /**
  * Certificaciones del profesional: subida a `certificados/{uid}/{certId}.{ext}`
  * (el archivo no se puede sobrescribir ni borrar desde la app), llamada a
@@ -35,7 +41,7 @@ data class RespuestaEnvio(val propuesta: PropuestaCertificado?, val coincideNomb
  * con `uid == yo`; el administrador, los pendientes). La decisión la toma el
  * administrador con `certificados_decidir`.
  */
-class RepositorioCertificados {
+class RepositorioCertificados : ServicioCertificados {
 
     private val db = FirebaseFirestore.getInstance()
     private val auth = FirebaseAuth.getInstance()
@@ -43,8 +49,15 @@ class RepositorioCertificados {
     private val functions = FirebaseFunctions.getInstance(REGION)
 
     companion object {
+        /** Los archivos de certificados descargados viven en una subcarpeta de la que ya expone file_paths.xml. */
+        fun carpetaLocal(context: Context) = File(File(context.cacheDir, "compartidos"), "certificados")
+
+        /** Borra los certificados descargados (al salir del panel y antes de abrir otro). */
+        fun borrarDescargas(context: Context) { runCatching { carpetaLocal(context).deleteRecursively() } }
+
         private const val REGION = "europe-west1"
         private const val COLECCION = "certificados"
+        private const val TOPE_SUBIDA_MS = 60_000L
         private const val LADO_MAX = 2048   // px: se lee igual y la foto queda en unos cientos de KB
 
         /**
@@ -57,6 +70,12 @@ class RepositorioCertificados {
             val mime = resolver.getType(uri)
             val (extension, bytes) = when {
                 mime == "application/pdf" -> {
+                    // El tamaño se mira antes de leer el PDF entero
+                    var tamano = -1L
+                    resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { q ->
+                        if (q.moveToFirst() && !q.isNull(0)) tamano = q.getLong(0)
+                    }
+                    if (tamano >= 0) ArchivoCertificado.validar(mime, maxOf(tamano, 1L))?.let { throw ErrorCertificadoException(it) }
                     val b = resolver.openInputStream(uri)?.use { it.readBytes() }
                         ?: throw ErrorCertificadoException(ErrorCertificado.ARCHIVO_NO_VALIDO)
                     "pdf" to b
@@ -96,24 +115,46 @@ class RepositorioCertificados {
             callback(snap.documents.map(::aCertificado).sortedBy { it.creado })
         }
 
-    /** Sube el archivo y pide al servidor que lo lea. */
-    suspend fun enviar(extension: String, bytes: ByteArray): ResultadoCertificado<RespuestaEnvio> {
-        val miUid = uid()
-        if (miUid.isEmpty()) return ResultadoCertificado.Error(ErrorCertificado.NO_DISPONIBLE)
-        val mime = ArchivoCertificado.mimeDe(extension)
-            ?: return ResultadoCertificado.Error(ErrorCertificado.ARCHIVO_NO_VALIDO)
-        val certId = db.collection(COLECCION).document().id
-        val ref = storage.reference.child("$COLECCION/$miUid/$certId.$extension")
-        val subida = esperar(ref.putBytes(bytes, StorageMetadata.Builder().setContentType(mime).build()))
-        if (subida.isFailure) return fallo("subida_certificado", subida.exceptionOrNull())
+    override fun nuevoId(): String = db.collection(COLECCION).document().id
+
+    private fun refArchivo(certId: String, ext: String) = storage.reference.child("$COLECCION/${uid()}/$certId.$ext")
+
+    /** El usuario puede leer sus propios archivos: si existe, los metadatos responden. */
+    override suspend fun existeArchivo(certId: String, ext: String): Boolean? {
+        val r = esperar(refArchivo(certId, ext).metadata)
+        if (r.isSuccess) return true
+        return if ((r.exceptionOrNull() as? StorageException)?.errorCode == StorageException.ERROR_OBJECT_NOT_FOUND) false else null
+    }
+
+    /** Sube con un tope de tiempo propio: sin red, putBytes reintenta durante minutos. */
+    override suspend fun subir(certId: String, ext: String, bytes: ByteArray): ErrorCertificado? {
+        if (uid().isEmpty()) return ErrorCertificado.NO_DISPONIBLE
+        val mime = ArchivoCertificado.mimeDe(ext) ?: return ErrorCertificado.ARCHIVO_NO_VALIDO
+        val tarea = refArchivo(certId, ext).putBytes(bytes, StorageMetadata.Builder().setContentType(mime).build())
+        val r = withTimeoutOrNull(TOPE_SUBIDA_MS) { esperar(tarea) }
+        if (r == null) { tarea.cancel(); return ErrorCertificado.SIN_CONEXION }
+        val e = r.exceptionOrNull() as? Exception ?: return null
+        val error = ErroresCertificado.clasificarStorage(e.esFalloDeRed(), (e as? StorageException)?.errorCode)
+        if (ErroresCertificado.esInesperado(error)) Diagnostico.errorDeFuncion("subida_certificado", e)
+        return error
+    }
+
+    override suspend fun pedirLectura(certId: String, ext: String): ResultadoCertificado<RespuestaEnvio> {
         val llamada = esperar(
-            functions.getHttpsCallable("certificados_enviar").call(hashMapOf("certId" to certId, "ext" to extension))
+            functions.getHttpsCallable("certificados_enviar").call(hashMapOf("certId" to certId, "ext" to ext))
         )
         val datos = llamada.getOrNull()?.getData() as? Map<*, *>
             ?: return fallo("certificados_enviar", llamada.exceptionOrNull())
         return ResultadoCertificado.Ok(
             RespuestaEnvio(PropuestaCertificado.deMapa(datos["propuesta"] as? Map<*, *>), datos["coincideNombre"] as? Boolean)
         )
+    }
+
+    override suspend fun leerEnviado(certId: String): RespuestaEnvio? {
+        val doc = esperar(db.collection(COLECCION).document(certId).get()).getOrNull() ?: return null
+        if (!doc.exists()) return null
+        val c = aCertificado(doc)
+        return if (c.uid == uid()) RespuestaEnvio(c.propuesta, c.coincideNombre) else null
     }
 
     /** Administrador: aprueba (con los datos corregidos) o rechaza (con motivo). */
@@ -134,10 +175,20 @@ class RepositorioCertificados {
         return if (r.isSuccess) ResultadoCertificado.Ok(Unit) else fallo("certificados_decidir", r.exceptionOrNull())
     }
 
-    /** URL de descarga del archivo (el administrador puede leerlo). Solo de la carpeta de certificados. */
-    suspend fun urlArchivo(ruta: String): String? {
-        if (!ruta.startsWith("$COLECCION/")) return null
-        return esperar(storage.reference.child(ruta).downloadUrl).getOrNull()?.toString()
+    /**
+     * Administrador: descarga el archivo (tope de 10 MB) a `cache/compartidos/certificados/`
+     * y devuelve el Uri del FileProvider para abrirlo. No se usa `downloadUrl`: su token es
+     * permanente y la URL acaba en el historial de otra app.
+     */
+    suspend fun descargarArchivo(context: Context, ruta: String): Uri? {
+        val nombre = ArchivoCertificado.nombreLocal(ruta) ?: return null
+        val bytes = esperar(storage.reference.child(ruta).getBytes(ArchivoCertificado.MAX_BYTES)).getOrNull() ?: return null
+        return withContext(Dispatchers.IO) {
+            val carpeta = carpetaLocal(context).apply { mkdirs() }
+            val archivo = File(carpeta, nombre)
+            archivo.writeBytes(bytes)
+            runCatching { FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", archivo) }.getOrNull()
+        }
     }
 
     private fun fallo(nombre: String, t: Throwable?): ResultadoCertificado.Error {

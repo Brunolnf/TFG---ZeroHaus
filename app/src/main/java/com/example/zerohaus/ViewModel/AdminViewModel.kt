@@ -4,6 +4,9 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import android.content.Context
+import android.net.Uri
+import com.example.zerohaus.Modelos.ArchivoCertificado
 import com.example.zerohaus.Modelos.Certificado
 import com.example.zerohaus.Modelos.DecisionDisputa
 import com.example.zerohaus.Modelos.ResultadoCertificado
@@ -123,13 +126,28 @@ class AdminViewModel : ViewModel() {
         }
     }
 
-    /** URL de descarga del archivo del certificado, para abrirlo. */
-    fun urlCertificado(cert: Certificado, alTenerla: (String) -> Unit) {
+    /** Evita el doble toque en «Abrir archivo». */
+    val abriendoArchivo = mutableStateOf(false)
+
+    /**
+     * Descarga el archivo a la caché (sin `downloadUrl`) y entrega su Uri del FileProvider.
+     * Antes de cada descarga se borran las anteriores.
+     */
+    fun abrirArchivo(context: Context, cert: Certificado, alTenerlo: (Uri, String) -> Unit) {
+        if (abriendoArchivo.value) return
+        abriendoArchivo.value = true
+        val app = context.applicationContext
         viewModelScope.launch {
-            val url = repoCertificados.urlArchivo(cert.ruta)
-            if (url != null) alTenerla(url) else error.value = "No se pudo abrir el archivo (¿ya se borró?)"
+            RepositorioCertificados.borrarDescargas(app)
+            val uri = repoCertificados.descargarArchivo(app, cert.ruta)
+            val mime = ArchivoCertificado.nombreLocal(cert.ruta)?.let(ArchivoCertificado::mimeDeNombre)
+            if (uri != null && mime != null) alTenerlo(uri, mime) else error.value = "No se pudo abrir el archivo (¿ya se borró?)"
+            abriendoArchivo.value = false
         }
     }
+
+    /** Borra los archivos descargados: al salir del panel. */
+    fun borrarArchivosDescargados(context: Context) = RepositorioCertificados.borrarDescargas(context.applicationContext)
 
     /** Escucha los pagos en disputa. Se ven siempre: resolver no depende del interruptor de pagos. */
     fun escucharDisputas() {

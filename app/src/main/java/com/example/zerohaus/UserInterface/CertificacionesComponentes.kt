@@ -54,7 +54,10 @@ fun SeccionCertificaciones() {
     val uriFoto = remember {
         runCatching { FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", archivoFoto) }.getOrNull()
     }
+    // Doble toque: la cámara se considera abierta hasta que devuelve el resultado
+    var camaraAbierta by remember { mutableStateOf(false) }
     val camara = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        camaraAbierta = false
         if (ok && uriFoto != null) viewModel.enviar(uriFoto, archivoFoto) else archivoFoto.delete()
     }
     val selector = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -83,10 +86,12 @@ fun SeccionCertificaciones() {
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
+                        enabled = !camaraAbierta,
                         onClick = {
                             // Sin app de cámara (o sin FileProvider) no se puede hacer la foto
+                            camaraAbierta = true
                             val ok = uriFoto != null && runCatching { camara.launch(uriFoto) }.isSuccess
-                            if (!ok) viewModel.errorAlElegir()
+                            if (!ok) { camaraAbierta = false; viewModel.errorAlElegir() }
                         },
                         border = BorderStroke(1.dp, borde),
                         shape = RoundedCornerShape(12.dp),
@@ -118,6 +123,10 @@ fun SeccionCertificaciones() {
 
             when {
                 estado.cargando -> LinearProgressIndicator(Modifier.fillMaxWidth(), color = verde)
+                estado.errorCarga -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(c.certErrCarga, color = MaterialTheme.colorScheme.error, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    TextButton(onClick = viewModel::reintentarCarga) { Text(c.comReintentar) }
+                }
                 estado.mios.isEmpty() -> Text(c.certVacio, fontSize = 12.sp, color = gris)
                 else -> estado.mios.forEach { TarjetaCertificado(it) }
             }

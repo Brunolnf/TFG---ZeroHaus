@@ -9,6 +9,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.zerohaus.Modelos.Certificado
 import com.example.zerohaus.Modelos.ErrorCertificado
+import com.example.zerohaus.Modelos.FlujoEnvioCertificado
 import com.example.zerohaus.Modelos.ErrorCertificadoException
 import com.example.zerohaus.Modelos.ResultadoCertificado
 import com.example.zerohaus.Repositorios.RepositorioCertificados
@@ -23,7 +24,9 @@ data class CertificadosEstado(
     val mios: List<Certificado> = emptyList(),
     val cargando: Boolean = true,
     val enviando: Boolean = false,
-    val error: ErrorCertificado? = null
+    val error: ErrorCertificado? = null,
+    // El listener de mis certificados murió: se muestra el error con reintento, no «sin certificados»
+    val errorCarga: Boolean = false
 )
 
 /**
@@ -36,6 +39,7 @@ class CertificadosViewModel(application: Application) : AndroidViewModel(applica
         private set
 
     private val repo = RepositorioCertificados()
+    private val flujo = FlujoEnvioCertificado(repo)
     private var listener: ListenerRegistration? = null
 
     init { escuchar() }
@@ -46,9 +50,16 @@ class CertificadosViewModel(application: Application) : AndroidViewModel(applica
         listener = repo.escucharMios { lista ->
             if (lista == null) {
                 listener?.remove(); listener = null
-                estado = estado.copy(cargando = false)
-            } else estado = estado.copy(mios = lista, cargando = false)
+                estado = estado.copy(cargando = false, errorCarga = true)
+            } else estado = estado.copy(mios = lista, cargando = false, errorCarga = false)
         }
+    }
+
+    /** Botón de reintentar tras un fallo del listener. */
+    fun reintentarCarga() {
+        estado = estado.copy(cargando = true, errorCarga = false)
+        escuchar()
+        if (listener == null) estado = estado.copy(cargando = false, errorCarga = true)
     }
 
     /**
@@ -72,7 +83,7 @@ class CertificadosViewModel(application: Application) : AndroidViewModel(applica
                 // Foto enorme en un móvil con poca memoria: mejor un aviso que cerrar la app
                 estado = estado.copy(enviando = false, error = ErrorCertificado.DEMASIADO_GRANDE); return@launch
             }
-            when (val r = repo.enviar(archivo.first, archivo.second)) {
+            when (val r = flujo.enviar(archivo.first, archivo.second)) {
                 is ResultadoCertificado.Ok -> estado = estado.copy(enviando = false)
                 is ResultadoCertificado.Error -> estado = estado.copy(enviando = false, error = r.error)
             }

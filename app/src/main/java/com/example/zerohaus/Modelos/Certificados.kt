@@ -1,5 +1,6 @@
 package com.example.zerohaus.Modelos
 
+import com.google.firebase.storage.StorageException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -128,7 +129,10 @@ data class Certificado(
 /** Errores de subir o enviar un certificado; cada uno tiene su texto. */
 enum class ErrorCertificado {
     NO_ES_PROFESIONAL, ARCHIVO_NO_VALIDO, DEMASIADO_GRANDE, ILEGIBLE, CUPO_IA, LIMITE,
-    IA_NO_DISPONIBLE, CERT_EXISTENTE, SIN_CONEXION, NO_DISPONIBLE
+    IA_NO_DISPONIBLE, CERT_EXISTENTE, SIN_CONEXION, SIN_PERMISO, NO_DISPONIBLE;
+
+    /** Un error tras el cual el mismo archivo no se puede reenviar: el siguiente intento usa un certId nuevo. */
+    val esDefinitivo: Boolean get() = this == ILEGIBLE || this == ARCHIVO_NO_VALIDO || this == NO_ES_PROFESIONAL || this == DEMASIADO_GRANDE
 }
 
 class ErrorCertificadoException(val tipo: ErrorCertificado) : Exception(tipo.name)
@@ -162,9 +166,23 @@ object ErroresCertificado {
         }
     }
 
+    /**
+     * Fallo de Cloud Storage al subir o leer. [codigo] es `StorageException.errorCode`
+     * (null si no es una StorageException). La red (también como causa) y el
+     * agotar los reintentos son «sin conexión»; sin permiso se distingue del resto.
+     */
+    fun clasificarStorage(esFalloDeRed: Boolean, codigo: Int?): ErrorCertificado = when {
+        esFalloDeRed -> ErrorCertificado.SIN_CONEXION
+        codigo == StorageException.ERROR_RETRY_LIMIT_EXCEEDED -> ErrorCertificado.SIN_CONEXION
+        codigo == StorageException.ERROR_NOT_AUTHORIZED || codigo == StorageException.ERROR_NOT_AUTHENTICATED ->
+            ErrorCertificado.SIN_PERMISO
+        else -> ErrorCertificado.NO_DISPONIBLE
+    }
+
     /** Solo lo inesperado se registra en Crashlytics: lo demás es uso normal. */
     fun esInesperado(error: ErrorCertificado): Boolean =
-        error == ErrorCertificado.NO_DISPONIBLE || error == ErrorCertificado.IA_NO_DISPONIBLE
+        error == ErrorCertificado.NO_DISPONIBLE || error == ErrorCertificado.IA_NO_DISPONIBLE ||
+            error == ErrorCertificado.SIN_PERMISO
 }
 
 /** Validación del archivo antes de subirlo (el servidor y Storage la repiten). */
@@ -194,6 +212,17 @@ object ArchivoCertificado {
         tamano >= MAX_BYTES -> ErrorCertificado.DEMASIADO_GRANDE
         else -> null
     }
+
+    private val RUTA = Regex("""certificados/[A-Za-z0-9]+/([A-Za-z0-9]+)\.(pdf|jpg|png)""")
+
+    /** Solo se descargan rutas de la carpeta de certificados con la forma exacta del contrato. */
+    fun rutaValida(ruta: String): Boolean = RUTA.matches(ruta)
+
+    /** Nombre del archivo temporal de un certificado descargado («{certId}.{ext}»), o null si la ruta no es válida. */
+    fun nombreLocal(ruta: String): String? = RUTA.matchEntire(ruta)?.let { "${it.groupValues[1]}.${it.groupValues[2]}" }
+
+    /** Tipo MIME para abrir un archivo local por su nombre. */
+    fun mimeDeNombre(nombre: String): String? = mimeDe(nombre.substringAfterLast('.', ""))
 
     /** Lo elegido en el selector: PDF tal cual; imagen (o sin tipo, como la cámara) se reduce a JPEG. */
     fun esImagenOSinTipo(mime: String?): Boolean = mime.isNullOrBlank() || mime.startsWith("image/")
@@ -241,6 +270,14 @@ object DecisionCertificado {
         if (t.isEmpty()) return true
         if (!Regex("""\d{4}-\d{2}-\d{2}""").matches(t)) return false
         return try { LocalDate.parse(t); true } catch (_: DateTimeParseException) { false }
+    }
+
+    /** Una caducidad válida que ya ha pasado: se avisa al administrador, sin impedir aprobar. */
+    fun caducidadPasada(texto: String, ahora: Long): Boolean {
+        val t = texto.trim()
+        if (t.isEmpty() || !caducidadValida(t)) return false
+        val fin = LocalDate.parse(t).plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        return ahora >= fin
     }
 
     fun puedeAprobar(entidad: String, caducidad: String): Boolean =

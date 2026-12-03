@@ -58,6 +58,8 @@ fun AdminScreen(
     LaunchedEffect(Unit) { viewModel.cargar(); viewModel.escucharDenuncias(); viewModel.escucharDisputas(); viewModel.escucharAtencion(); viewModel.escucharCertificados() }
 
     val context = LocalContext.current
+    // Al salir del panel se borran los certificados descargados a la caché
+    DisposableEffect(Unit) { onDispose { viewModel.borrarArchivosDescargados(context) } }
     var pestana by remember { mutableIntStateOf(0) }
     var denunciaBloquear by remember { mutableStateOf<Denuncia?>(null) }
     val pendientes = viewModel.denuncias.count { it.estado == Denuncia.ESTADO_PENDIENTE }
@@ -857,9 +859,11 @@ private fun CertificadoCard(cert: Certificado, viewModel: AdminViewModel) {
                 false -> Text("El nombre NO coincide con el del perfil", fontSize = 13.sp, color = ROJO, fontWeight = FontWeight.Medium)
                 null -> {}
             }
-            OutlinedButton(onClick = {
-                viewModel.urlCertificado(cert) { url ->
-                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            OutlinedButton(enabled = !viewModel.abriendoArchivo.value, onClick = {
+                viewModel.abrirArchivo(context, cert) { uri, mime ->
+                    val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    runCatching { context.startActivity(intent) }
                 }
             }) {
                 Icon(Icons.AutoMirrored.Filled.OpenInNew, null, modifier = Modifier.size(16.dp))
@@ -880,7 +884,10 @@ private fun CertificadoCard(cert: Certificado, viewModel: AdminViewModel) {
             OutlinedTextField(
                 value = caducidad, onValueChange = { caducidad = it.take(10) },
                 label = { Text("Caducidad (AAAA-MM-DD, vacío = no caduca)") }, singleLine = true,
-                isError = !DecisionCertificado.caducidadValida(caducidad), modifier = Modifier.fillMaxWidth()
+                isError = !DecisionCertificado.caducidadValida(caducidad), modifier = Modifier.fillMaxWidth(),
+                supportingText = if (DecisionCertificado.caducidadPasada(caducidad, System.currentTimeMillis())) {
+                    { Text("Aviso: esa fecha ya ha pasado (se puede aprobar igualmente)", color = NARANJA) }
+                } else null
             )
             OutlinedTextField(
                 value = motivo, onValueChange = { motivo = it.take(DecisionCertificado.MOTIVO_MAX) },

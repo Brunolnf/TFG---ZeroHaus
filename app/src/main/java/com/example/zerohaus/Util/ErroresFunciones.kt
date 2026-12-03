@@ -2,6 +2,7 @@ package com.example.zerohaus.Util
 
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.functions.FirebaseFunctionsException
+import com.google.firebase.storage.StorageException
 import java.io.IOException
 
 /**
@@ -16,6 +17,7 @@ import java.io.IOException
  */
 fun Exception.esFalloDeRed(): Boolean = when (this) {
     is FirebaseNetworkException, is IOException -> true
+    is StorageException -> errorCode == StorageException.ERROR_RETRY_LIMIT_EXCEEDED || cause is IOException
     is FirebaseFunctionsException ->
         code == FirebaseFunctionsException.Code.DEADLINE_EXCEEDED || cause is IOException
     else -> false
