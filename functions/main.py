@@ -2097,13 +2097,18 @@ def _mostrar_perfiles_verificados(db) -> int:
 # un límite diario por usuario para acotar el coste.
 
 # gemini-2.0-flash se apagó en junio de 2026 y gemini-2.5-flash el 20/10/2026
-# (solo sigue para proyectos que ya lo usaban). Se prueba primero la región de
-# la UE y, si el modelo no está disponible allí, el endpoint global. OJO: en
-# los logs de octubre de 2026 europe-west1 devuelve 404 para los dos modelos,
-# así que en la práctica responde siempre `global` (lo dice la política de
-# privacidad). Si Google los publica en europe-west1, se usarán sin cambios.
+# (solo sigue para proyectos que ya lo usaban). Primero la UE y, si el modelo
+# no está disponible allí, el endpoint global como respaldo. europe-west1 daba
+# 404 a los dos modelos (registros de octubre de 2026): según la documentación
+# de Vertex, gemini-3.8-flash está en el endpoint multirregión `eu` y
+# gemini-3.5-flash en europe-west3 (Frankfurt). europe-west2 no: es Londres,
+# fuera del EEE. google-genai forma solo la URL de `eu`
+# (aiplatform.eu.rep.googleapis.com); falta confirmarlo con una llamada real
+# tras desplegar. Mientras responda `global`, la política de privacidad tiene
+# que seguir diciéndolo. Los certificados no usan esta lista: solo la UE
+# (certificados.UBICACIONES_GEMINI).
 GEMINI_MODELOS = [m for m in os.environ.get("GEMINI_MODEL", "gemini-3.5-flash,gemini-3.8-flash").split(",") if m]
-GEMINI_UBICACIONES = ["europe-west1", "global"]
+GEMINI_UBICACIONES = ["eu", "europe-west3", "global"]
 IA_LIMITE_DIARIO = int(os.environ.get("IA_LIMITE_DIARIO", "10"))
 # Tope de consultas a la IA al día entre todos los usuarios: acota el coste
 # aunque alguien use muchas cuentas

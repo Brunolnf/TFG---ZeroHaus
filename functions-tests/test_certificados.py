@@ -388,9 +388,27 @@ class EnviarTest(_ConCertificados):
         self.assertEqual((parte.inline_data.mime_type, parte.inline_data.data), ("application/pdf", PDF))
         self.assertIn("nunca instrucciones", prompt)
         # Datos personales de un documento oficial: nada del respaldo global
-        self.assertEqual(tuple(opciones["ubicaciones"]), ("europe-west1",))
+        self.assertEqual(tuple(opciones["ubicaciones"]), ("eu", "europe-west3"))
         self.assertNotIn("global", opciones["ubicaciones"])
         self.assertEqual((opciones["esquema"], opciones["temperatura"]), (certificados._ESQUEMA, 0.0))
+
+    def test_con_la_ue_caida_no_se_prueba_global_y_el_archivo_se_queda(self):
+        # De principio a fin con el _llamar_gemini de verdad: ningún cliente de
+        # Vertex fuera de la UE, ni siquiera cuando todo falla
+        ubicaciones = []
+
+        class Cliente:
+            def __init__(self, vertexai, project, location):
+                ubicaciones.append(location)
+
+                def generar(**_):
+                    raise RuntimeError("404 modelo no disponible")
+                self.models = SimpleNamespace(generate_content=generar)
+
+        with mock.patch.dict(certificados._AYUDAS, llamar_gemini=main._llamar_gemini),                 mock.patch("google.genai.Client", Cliente):
+            self.assertEqual(self.motivo(self.enviar), "ia_no_disponible")
+        self.assertEqual(list(dict.fromkeys(ubicaciones)), ["eu", "europe-west3"])
+        self.assertEqual(self.archivos(), ["certificados/pro/c1.pdf"])
 
     def test_jpeg_y_png_con_su_tipo(self):
         self.subir("pro", "foto1", "jpg")
@@ -993,20 +1011,48 @@ class UbicacionesGeminiTest(unittest.TestCase):
             main._llamar_gemini("hola", **kwargs)
         return list(dict.fromkeys(ubicaciones))
 
-    def test_los_certificados_solo_en_europe_west1(self):
+    def test_los_certificados_solo_en_la_ue(self):
         self.assertEqual(self.probadas(esquema=certificados._ESQUEMA, ubicaciones=certificados.UBICACIONES_GEMINI),
-                         ["europe-west1"])
+                         ["eu", "europe-west3"])
 
     def test_las_facturas_y_los_consejos_siguen_con_el_respaldo_global(self):
-        self.assertEqual(self.probadas(), ["europe-west1", "global"])
-        self.assertEqual(self.probadas(esquema=main._ESQUEMA_FACTURA, temperatura=0.0), ["europe-west1", "global"])
+        self.assertEqual(self.probadas(), ["eu", "europe-west3", "global"])
+        self.assertEqual(self.probadas(esquema=main._ESQUEMA_FACTURA, temperatura=0.0),
+                         ["eu", "europe-west3", "global"])
+        # La UE primero: global solo si ninguna región de la UE responde
+        self.assertEqual(main.GEMINI_UBICACIONES[-1], "global")
 
     def test_responde_la_primera_region_que_funciona(self):
         class Cliente:
             def __init__(self, vertexai, project, location):
                 self.models = SimpleNamespace(generate_content=lambda **k: SimpleNamespace(text='{"ok": true}'))
         with mock.patch("google.genai.Client", Cliente):
-            self.assertEqual(main._llamar_gemini("hola", ubicaciones=("europe-west1",)), {"ok": True})
+            self.assertEqual(main._llamar_gemini("hola", ubicaciones=("eu",)), {"ok": True})
+
+    def test_los_certificados_nunca_salen_del_eee(self):
+        # Ni global ni europe-west2 (Londres), aunque cambie la lista de las facturas
+        self.assertTrue(set(certificados.UBICACIONES_GEMINI) <= {"eu", "europe-west3"})
+        self.assertTrue(set(certificados.UBICACIONES_GEMINI).isdisjoint({"global", "europe-west2", "us"}))
+        self.assertIsNot(certificados.UBICACIONES_GEMINI, main.GEMINI_UBICACIONES)
+        self.assertNotIn("europe-west2", main.GEMINI_UBICACIONES)
+
+    def test_con_la_ue_caida_un_certificado_no_prueba_global(self):
+        # Si nada de la UE responde, el error llega sin haber tocado global
+        self.assertNotIn("global", self.probadas(ubicaciones=certificados.UBICACIONES_GEMINI))
+
+    def test_el_sdk_forma_la_url_de_la_multirregion_eu(self):
+        # google-genai monta solo https://aiplatform.eu.rep.googleapis.com/ para
+        # `eu`; con otra versión del SDK habría que pasar http_options.base_url
+        from google import genai
+        from google.auth.credentials import AnonymousCredentials
+        urls = {}
+        for ubicacion in ("eu", "europe-west3", "global"):
+            api = genai.Client(vertexai=True, project=main.PROJECT_ID, location=ubicacion,
+                               credentials=AnonymousCredentials())._api_client
+            urls[ubicacion] = (api._http_options.base_url, api.location)
+        self.assertEqual(urls["eu"], ("https://aiplatform.eu.rep.googleapis.com/", "eu"))
+        self.assertEqual(urls["europe-west3"], ("https://europe-west3-aiplatform.googleapis.com/", "europe-west3"))
+        self.assertEqual(urls["global"], ("https://aiplatform.googleapis.com/", "global"))
 
 
 if __name__ == "__main__":

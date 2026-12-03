@@ -17,8 +17,9 @@ titular y el número, que ya no hacen falta.
              (archivos sin certificado pendiente): las llama
              revisar_suscripciones_diario en main.py, cada una con su try.
 
-Son datos personales de un documento oficial: Gemini solo en europe-west1, sin
-el respaldo `global` de los consejos y las facturas, para que no salgan del EEE.
+Son datos personales de un documento oficial: Gemini solo en la UE (`eu` y
+europe-west3), sin el respaldo `global` de los consejos y las facturas, para
+que no salgan del EEE.
 
 main.py lo importa al final (como pagos.py) y le pasa con configurar() lo que
 comparten: sesión, administrador, cupo de IA, Gemini, Storage y avisos.
@@ -37,8 +38,15 @@ from google.cloud.firestore_v1 import FieldFilter
 REGION = "europe-west1"            # la de main.py (lo comprueba un test)
 MAX_INSTANCIAS_IA = 3              # como leer_factura: cada llamada a Gemini cuesta dinero
 TIMEOUT_S = 120
-# Solo la UE: sin el respaldo global (main.GEMINI_UBICACIONES)
-UBICACIONES_GEMINI = ("europe-west1",)
+# Solo la UE, sin el respaldo global (main.GEMINI_UBICACIONES): `eu` es el
+# endpoint multirregión (gemini-3.8-flash) y europe-west3 Frankfurt
+# (gemini-3.5-flash). Nada de europe-west2: es Londres, fuera del EEE.
+# google-genai 2.33.0 ya forma solo la URL de `eu` (_api_client.py,
+# _MULTI_REGIONAL_LOCATIONS): https://aiplatform.eu.rep.googleapis.com/v1beta1/
+# projects/…/locations/eu/…, sin http_options (lo comprueba un test). Falta
+# confirmarlo con una llamada real tras desplegar: el registro dice qué
+# modelo@ubicación falla («[IA] …@eu falló»).
+UBICACIONES_GEMINI = ("eu", "europe-west3")
 
 # Extensión → tipo, como en storage.rules (certificadoValido), y los primeros
 # bytes de cada formato: el tipo lo declara el cliente al subir
