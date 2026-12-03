@@ -1,4 +1,4 @@
-# Estado — 2026-11-26
+# Estado — 2026-12-03
 
 ## Hecho
 - F1 y F2 cerrados. Plan aprobado (`docs/plan.md`). Auditoría en `docs/auditoria.md` (solo local).
@@ -17,7 +17,12 @@
   - Con `pagos_habilitados` apagado no se abre dinero nuevo, pero lo que está en curso se puede terminar.
   - El borrado de cuenta no depende de Stripe: si hay dinero retenido no se borra, y la limpieza en Stripe pasa por la cola `/limpieza_stripe`.
   - Los contracargos solo avisan al administrador; no se le revierte la transferencia al profesional.
-- Bloque I (revisión externa de ChatGPT, verificada: 8 hallazgos confirmados y 1 plausible) fusionado en #61 el 2026-11-26, **sin desplegar**.
+- Bloque I (revisión externa de ChatGPT, verificada: 8 hallazgos confirmados y 1 plausible) fusionado en #61 el 2026-11-26 y desplegado el 2026-12-03. Se desplegaron:
+  - `firestore:rules`;
+  - las functions nuevas `on_mensaje_borrado`, `on_limpieza_storage_creada` y `on_denuncia_resuelta`;
+  - las actualizadas `revisar_suscripciones_diario`, `eliminar_mi_cuenta` y `eliminar_usuario_completo`.
+
+  El CLI de Firebase exige que existan los secretos de Stripe para desplegar cualquier function, así que se crearon `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` y `STRIPE_WEBHOOK_SECRET_CONNECT` con el valor provisional `pendiente`. El servidor rechaza cualquier clave que no empiece por `sk_test_`. En el despliegue, el CLI concedió `roles/secretmanager.secretAccessor` sobre `SMTP_USUARIO` y `SMTP_CLAVE` a la cuenta de servicio de compute, que la tarea diaria necesita para avisar al administrador.
   - El borrado de cuenta ya no pierde archivos si falla Storage: cola `/limpieza_storage`, reintentada cada día.
   - El servidor borra el adjunto de un mensaje eliminado, y lo conserva 30 días si el chat tiene una denuncia pendiente.
   - En la app:
@@ -38,7 +43,7 @@
   2. Dos endpoints de webhook que apunten a `https://europe-west1-zerohaus-2a865.cloudfunctions.net/stripe_webhook`, con la API `2026-10-28.endive`:
      - Plataforma: `payment_intent.succeeded`, `payment_intent.payment_failed`, `charge.dispute.created` y `charge.dispute.closed`.
      - Connect: `account.updated`.
-  3. Guardar los secretos con `firebase functions:secrets:set STRIPE_SECRET_KEY` (sk_test_…), `STRIPE_WEBHOOK_SECRET` y `STRIPE_WEBHOOK_SECRET_CONNECT` (whsec_… de cada endpoint).
+  3. Sustituir los valores provisionales (`pendiente`) de los secretos con `firebase functions:secrets:set STRIPE_SECRET_KEY` (sk_test_…), `STRIPE_WEBHOOK_SECRET` y `STRIPE_WEBHOOK_SECRET_CONNECT` (whsec_… de cada endpoint).
   4. `STRIPE_PUBLISHABLE_KEY=pk_test_…` en `local.properties` (vacía para el AAB de Play).
   5. Los 4 parámetros de pago en Remote Config, con los valores de `remoteconfig.template.json`. Mientras no existan, los pagos están apagados.
 - **Decisiones legales:**
@@ -49,11 +54,6 @@
 - Decisión A5 (revisor del código de Opus). Se usa Sonnet en esfuerzo alto.
 
 ## Siguiente paso
-0. Desplegar el bloque I, que no depende de Stripe:
-   - `firestore:rules`.
-   - Functions `on_mensaje_borrado`, `on_limpieza_storage_creada`, `on_denuncia_resuelta`, `revisar_suscripciones_diario`, `eliminar_mi_cuenta` y `eliminar_usuario_completo`.
-
-   Hace falta el permiso expreso del usuario para desplegar.
 1. Cuando estén los secretos de Stripe, desplegar en este orden:
    1. Índices.
    2. Reglas.
