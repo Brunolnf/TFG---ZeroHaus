@@ -206,7 +206,7 @@ class TareaDiariaTest(unittest.TestCase):
                 mock.patch.object(main, "_sincronizar_bloqueados", paso("bloqueos", falla=True)), \
                 mock.patch.object(main, "_reintentar_deshacer_pendientes", paso("deshacer", falla=True)), \
                 mock.patch.object(main, "_revisar_suscripciones", paso("suscripciones", falla=True)), \
-                mock.patch.object(main, "_mostrar_perfiles_verificados", paso("perfiles", falla=True)),                 mock.patch.object(main.certificados, "retirar_caducadas", paso("caducidad", falla=True)),                 mock.patch.object(main.certificados, "limpiar_huerfanos", paso("huerfanos", falla=True)), \
+                mock.patch.object(main, "_mostrar_perfiles_verificados", paso("perfiles", falla=True)),                 mock.patch.object(main.certificados, "retirar_caducadas", paso("caducidad", falla=True)),                 mock.patch.object(main.certificados, "rechazar_sin_revisar", paso("sin_revisar", falla=True)),                 mock.patch.object(main.certificados, "limpiar_huerfanos", paso("huerfanos", falla=True)), \
                 mock.patch.object(main, "_purgar_eventos_antiguos", paso("eventos", falla=True)), \
                 mock.patch.object(main, "_purgar_notificaciones_antiguas", paso("notificaciones", falla=True)), \
                 mock.patch.object(main, "_caducar_limpiezas_storage", paso("caducados", falla=True)), \
@@ -216,8 +216,22 @@ class TareaDiariaTest(unittest.TestCase):
         # Las purgas de privacidad, antes que la limpieza de Storage (que puede tardar)
         # Bloque F: el distintivo caducado, con lo que afecta al perfil público;
         # los huérfanos, justo antes de la cola de Storage (que reintenta lo que falle)
-        self.assertEqual(orden, ["bloqueos", "deshacer", "suscripciones", "perfiles", "caducidad", "eventos",
-                                 "notificaciones", "caducados", "huerfanos", "storage"])
+        self.assertEqual(orden, ["bloqueos", "deshacer", "suscripciones", "perfiles", "caducidad", "sin_revisar",
+                                 "eventos", "notificaciones", "caducados", "huerfanos", "storage"])
+
+    def test_el_registro_de_un_paso_fallido_solo_lleva_el_tipo_de_error(self):
+        # El mensaje puede llevar una ruta con el uid (certificados/{uid}/…)
+        def falla(db):
+            raise RuntimeError("No se pudo borrar certificados/uid_secreto/c1.pdf")
+        pasos = ("_sincronizar_bloqueados", "_reintentar_deshacer_pendientes", "_revisar_suscripciones",
+                 "_mostrar_perfiles_verificados", "_purgar_eventos_antiguos", "_purgar_notificaciones_antiguas",
+                 "_caducar_limpiezas_storage", "_procesar_limpiezas_storage")
+        with mock.patch.object(main.firestore, "client", lambda: None), mock.patch("builtins.print") as log,                 mock.patch.multiple(main, **{p: falla for p in pasos}),                 mock.patch.multiple(main.certificados, retirar_caducadas=falla, rechazar_sin_revisar=falla,
+                                    limpiar_huerfanos=falla):
+            inspect.unwrap(main.revisar_suscripciones_diario)(None)
+        registro = str(log.call_args_list)
+        self.assertNotIn("uid_secreto", registro)
+        self.assertEqual(registro.count("no se pudo completar: RuntimeError"), len(pasos) + 3)
 
     def test_tiene_540_segundos_de_tiempo_limite(self):
         self.assertEqual(main.revisar_suscripciones_diario.__firebase_endpoint__.timeoutSeconds, 540)

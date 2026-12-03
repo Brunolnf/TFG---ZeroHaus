@@ -13,9 +13,10 @@ público) y, se apruebe o no, se borra el archivo y se quitan del documento el
 titular y el número, que ya no hacen falta.
 
   Callables  certificados_enviar (profesional) y certificados_decidir (administrador).
-  Diarias    retirar_caducadas (distintivos vencidos) y limpiar_huerfanos
-             (archivos sin certificado pendiente): las llama
-             revisar_suscripciones_diario en main.py, cada una con su try.
+  Diarias    retirar_caducadas (distintivos vencidos), rechazar_sin_revisar
+             (pendientes de más de 60 días) y limpiar_huerfanos (archivos sin
+             certificado pendiente): las llama revisar_suscripciones_diario en
+             main.py, cada una con su try y su tope de tiempo.
 
 Son datos personales de un documento oficial: Gemini solo en la UE (`eu` y
 europe-west3), sin el respaldo `global` de los consejos y las facturas, para
@@ -37,6 +38,7 @@ from google.cloud.firestore_v1 import FieldFilter
 
 REGION = "europe-west1"            # la de main.py (lo comprueba un test)
 MAX_INSTANCIAS_IA = 3              # como leer_factura: cada llamada a Gemini cuesta dinero
+MAX_INSTANCIAS_DECIDIR = 2         # solo la usa el administrador
 TIMEOUT_S = 120
 # Solo la UE, sin el respaldo global (main.GEMINI_UBICACIONES): `eu` es el
 # endpoint multirregión (gemini-3.8-flash) y europe-west3 Frankfurt
@@ -70,8 +72,18 @@ ZONA = ZoneInfo("Europe/Madrid")
 # Un archivo subido sin certificado pendiente (la llamada no llegó) se borra a
 # las 24 h: da tiempo a que la app reintente con el mismo certId
 HUERFANO_MS = 24 * 60 * 60 * 1000
-# Tiempo de la tarea diaria (540 s en total) para buscar huérfanos
+# Tiempo de la tarea diaria (540 s en total) para buscar huérfanos y para cada
+# una de las otras dos fases: lo que no dé tiempo, al día siguiente
 PRESUPUESTO_HUERFANOS_S = 60
+PRESUPUESTO_DIARIO_S = 30
+# Un pendiente que nadie revisa no se queda para siempre con el documento
+# oficial: a los 60 días se rechaza solo, se borra el archivo y se avisa
+PENDIENTE_MS = 60 * 24 * 60 * 60 * 1000
+MOTIVO_SIN_REVISAR = "sin revisar a tiempo"
+DECIDIDO_POR_SISTEMA = "sistema"
+# La marca borrandoDesde del borrado de cuentas caduca como en pagos.py
+# (BORRADO_CADUCA_MS; lo comprueba un test)
+BORRADO_CADUCA_MS = 15 * 60 * 1000
 
 
 class ErrorCertificado(Exception):
@@ -93,6 +105,7 @@ _ERRORES = {
     "limite": (_F.RESOURCE_EXHAUSTED, "Has alcanzado el límite de certificados por ahora."),
     "ia_no_disponible": (_F.UNAVAILABLE, "No se ha podido leer el certificado. Inténtalo más tarde."),
     "cert_existente": (_F.ALREADY_EXISTS, "Este certificado ya se ha enviado."),
+    "cuenta_en_borrado": (_F.FAILED_PRECONDITION, "La cuenta se está borrando."),
     # certificados_decidir
     "decision_no_valida": (_F.INVALID_ARGUMENT, "Decisión no válida."),
     "datos_no_validos": (_F.INVALID_ARGUMENT, "Tipo, entidad, caducidad o motivo no válidos."),
@@ -107,7 +120,8 @@ CODIGOS_ERROR = frozenset(_ERRORES)
 # Con ia_no_disponible (o un fallo inesperado) se deja: la app reintenta con el
 # mismo certId; si no lo hace, limpiar_huerfanos lo borra a las 24 h. Con
 # cert_existente tampoco: el archivo es el del certificado que ya existe.
-_BORRAN_ARCHIVO = frozenset({"no_es_profesional", "archivo_no_valido", "ilegible", "cupo_ia", "limite"})
+_BORRAN_ARCHIVO = frozenset({"no_es_profesional", "archivo_no_valido", "ilegible", "cupo_ia", "limite",
+                             "cuenta_en_borrado"})
 
 _ESQUEMA = {
     "type": "OBJECT",
@@ -178,8 +192,9 @@ _AYUDAS: dict = {}
 
 
 def configurar(**ayudas) -> None:
-    """exigir_email_verificado, verificar_admin, consumir_cupo_ia, llamar_gemini,
-    bucket, borrar_o_encolar_storage, preferencias, crear_notificacion y enviar_push."""
+    """exigir_email_verificado, verificar_admin, consumir_cupo_ia, devolver_cupo_ia,
+    llamar_gemini, bucket, borrar_o_encolar_storage, preferencias,
+    crear_notificacion y enviar_push."""
     _AYUDAS.update(ayudas)
 
 
@@ -355,35 +370,76 @@ def _id_perfil(cert: dict) -> str:
 
 # ── Enviar ──
 
-def _reservar_envio(db, uid: str) -> None:
-    """Gasta uno de los ENVIOS_DIA del día en /limites_certificados/{uid} y
-    comprueba los pendientes. Antes que el cupo de IA: un certificado de más no
-    gasta una consulta a Gemini."""
-    pendientes = (db.collection("certificados")
-                  .where(filter=FieldFilter("uid", "==", uid))
-                  .where(filter=FieldFilter("estado", "==", "pendiente"))
-                  .limit(PENDIENTES_MAX).stream())
-    if len(list(pendientes)) >= PENDIENTES_MAX:
+def _pendientes(db, uid: str) -> int:
+    """Certificados sin decidir del usuario, con una agregación: no se leen."""
+    consulta = (db.collection("certificados")
+                .where(filter=FieldFilter("uid", "==", uid))
+                .where(filter=FieldFilter("estado", "==", "pendiente")))
+    return int(consulta.count(alias="total").get()[0][0].value)
+
+
+def _enviados_hoy(datos: dict, hoy: str) -> int:
+    return int(datos.get("enviados") or 0) if datos.get("dia") == hoy else 0
+
+
+def _comprobar_limites(db, uid: str) -> None:
+    """Solo leyendo y antes de descargar el archivo: sin envíos libres hoy o
+    sin sitio para otro pendiente, ni se baja ni se gasta nada. La reserva de
+    verdad, en una transacción, es _reservar_envio."""
+    if _pendientes(db, uid) >= PENDIENTES_MAX:
         raise ErrorCertificado("limite", "pendientes")
+    if _enviados_hoy(_datos(db, "limites_certificados", uid), _hoy_utc()) >= ENVIOS_DIA:
+        raise ErrorCertificado("limite", "día")
+
+
+def _reservar_envio(db, uid: str) -> str:
+    """Gasta uno de los ENVIOS_DIA en /limites_certificados/{uid}, antes que el
+    cupo de IA. Devuelve el día (AAAAMMDD), para devolverlo si hace falta."""
     ref = db.collection("limites_certificados").document(uid)
     hoy = _hoy_utc()
 
     @firestore.transactional
     def _reservar(txn):
         snap = ref.get(transaction=txn)
-        d = (snap.to_dict() or {}) if snap.exists else {}
-        enviados = int(d.get("enviados") or 0) if d.get("dia") == hoy else 0
+        enviados = _enviados_hoy((snap.to_dict() or {}) if snap.exists else {}, hoy)
         if enviados >= ENVIOS_DIA:
             raise ErrorCertificado("limite", "día")
         txn.set(ref, {"dia": hoy, "enviados": enviados + 1})
 
     _reservar(db.transaction())
+    return hoy
 
 
-def _consumir_cupo(db, uid: str) -> None:
-    """El cupo diario de IA de main.py (compartido con consejos y facturas)."""
+def _devolver_envio(db, uid: str, dia: str) -> None:
+    """Deshace una reserva de _reservar_envio, si sigue siendo el mismo día."""
+    ref = db.collection("limites_certificados").document(uid)
+
+    @firestore.transactional
+    def _devolver(txn):
+        snap = ref.get(transaction=txn)
+        enviados = _enviados_hoy((snap.to_dict() or {}) if snap.exists else {}, dia)
+        if enviados > 0:
+            txn.set(ref, {"dia": dia, "enviados": enviados - 1})
+
+    _devolver(db.transaction())
+
+
+def _devolver_gasto(db, uid: str, dia_envio: str, dia_ia: Optional[str]) -> None:
+    """Devuelve el envío del día y, si se gastó, la consulta de IA. Nunca lanza:
+    el error que importa es el que se está devolviendo a la app."""
     try:
-        _ayuda("consumir_cupo_ia")(db, uid)
+        _devolver_envio(db, uid, dia_envio)
+        if dia_ia is not None:
+            _ayuda("devolver_cupo_ia")(db, uid, dia_ia)
+    except Exception as e:
+        print(f"[CERTIFICADOS] No se pudo devolver el cupo: {type(e).__name__}")
+
+
+def _consumir_cupo(db, uid: str) -> str:
+    """El cupo diario de IA de main.py (compartido con consejos y facturas).
+    Devuelve el día en que se ha gastado."""
+    try:
+        return _ayuda("consumir_cupo_ia")(db, uid)
     except https_fn.HttpsError as e:
         if e.code == _F.RESOURCE_EXHAUSTED:
             raise ErrorCertificado("cupo_ia") from None
@@ -399,8 +455,49 @@ def _leer_con_gemini(contenido: bytes, ext: str) -> dict:
             esquema=_ESQUEMA, temperatura=0.0, ubicaciones=UBICACIONES_GEMINI,
         )
     except Exception as e:
-        print(f"[CERTIFICADOS] Gemini no disponible: {type(e).__name__}")
+        print(f"[CERTIFICADOS] Gemini no ha leído el certificado: {type(e).__name__}")
+        if getattr(e, "respondio", False):
+            # Contestó, pero sin un JSON válido, y esa llamada se cobra: con
+            # este documento no se reintenta ni se devuelve el cupo
+            raise ErrorCertificado("ilegible", "respuesta no válida") from None
         raise ErrorCertificado("ia_no_disponible") from None
+
+
+def _leer_gastando_cupos(db, uid: str, contenido: bytes, ext: str) -> dict:
+    """Reserva el envío del día y la consulta de IA (en transacciones: sin
+    carreras entre llamadas a la vez) y lee el documento. Si Gemini no llega a
+    responder, devuelve los dos: los reintentos con Gemini caído no agotan los
+    cupos, y una llamada sin respuesta no se cobra."""
+    dia_envio = _reservar_envio(db, uid)
+    dia_ia = None
+    try:
+        dia_ia = _consumir_cupo(db, uid)
+        return _leer_con_gemini(contenido, ext)
+    except ErrorCertificado as e:
+        if e.codigo in ("cupo_ia", "ia_no_disponible"):
+            _devolver_gasto(db, uid, dia_envio, dia_ia)
+        raise
+
+
+def _crear(db, ref, uid: str, certificado: dict) -> None:
+    """Guarda el certificado si el certId sigue libre y la cuenta sigue viva:
+    si se está borrando (o ya se ha borrado), la purga ya ha pasado o está
+    pasando por /certificados y el documento se quedaría huérfano."""
+    usuario_ref = db.collection("usuarios").document(uid)
+
+    @firestore.transactional
+    def _guardar(txn):
+        existe = ref.get(transaction=txn).exists
+        usuario = usuario_ref.get(transaction=txn)
+        if existe:
+            raise ErrorCertificado("cert_existente")
+        desde = (usuario.to_dict() or {}).get("borrandoDesde") if usuario.exists else None
+        if not usuario.exists or (isinstance(desde, int) and not isinstance(desde, bool)
+                                  and _ahora_ms() - desde < BORRADO_CADUCA_MS):
+            raise ErrorCertificado("cuenta_en_borrado")
+        txn.set(ref, certificado)
+
+    _guardar(db.transaction())
 
 
 def _enviar(db, uid: str, datos: dict) -> dict:
@@ -413,27 +510,22 @@ def _enviar(db, uid: str, datos: dict) -> dict:
     ruta = f"certificados/{uid}/{cert_id}.{ext}"
     try:
         tecnico_id, nombre = _perfil_profesional(db, uid)
+        _comprobar_limites(db, uid)
         contenido = _leer_archivo(ruta, ext)
-        _reservar_envio(db, uid)
-        _consumir_cupo(db, uid)
-        propuesta = validar_lectura(_leer_con_gemini(contenido, ext))
+        propuesta = validar_lectura(_leer_gastando_cupos(db, uid, contenido, ext))
+        coincide = nombres_coinciden(propuesta["titular"], nombre)
+        creado = _ahora_ms()
+        _crear(db, ref, uid, {
+            "uid": uid, "tecnicoId": tecnico_id, "ruta": ruta, "estado": "pendiente",
+            "propuesta": propuesta, "coincideNombre": coincide, "creado": creado,
+            # Para rechazar_sin_revisar: rango en un solo campo, sin índice
+            # compuesto; se quita al decidir
+            "pendienteHasta": creado + PENDIENTE_MS,
+        })
     except ErrorCertificado as e:
         if e.codigo in _BORRAN_ARCHIVO:
             _descartar_archivo(db, ref, ruta)
         raise
-    coincide = nombres_coinciden(propuesta["titular"], nombre)
-    certificado = {
-        "uid": uid, "tecnicoId": tecnico_id, "ruta": ruta, "estado": "pendiente",
-        "propuesta": propuesta, "coincideNombre": coincide, "creado": _ahora_ms(),
-    }
-
-    @firestore.transactional
-    def _crear(txn):
-        if ref.get(transaction=txn).exists:
-            raise ErrorCertificado("cert_existente")
-        txn.set(ref, certificado)
-
-    _crear(db.transaction())
     print(f"[CERTIFICADOS] {cert_id} pendiente de revisión")
     return {"estado": "pendiente", "propuesta": propuesta, "coincideNombre": coincide}
 
@@ -454,6 +546,30 @@ def _correcciones(datos: dict, propuesta: dict) -> dict:
     if caducidad is not None and caducidad_ms(caducidad) < _ahora_ms():
         raise ErrorCertificado("caducado")
     return {"tipo": tipo, "entidad": entidad, "caducidad": caducidad}
+
+
+def _cambios_decision(ahora: int, quien: str) -> dict:
+    """Lo que cambia al decidir, se apruebe o no: el titular y el número solo
+    servían para decidir, y ya no está pendiente."""
+    return {"decidido": ahora, "decididoPor": quien, "pendienteHasta": firestore.DELETE_FIELD,
+            "propuesta.titular": firestore.DELETE_FIELD, "propuesta.numero": firestore.DELETE_FIELD}
+
+
+def _cambios_rechazo(ahora: int, quien: str, motivo: str) -> dict:
+    return {**_cambios_decision(ahora, quien), "estado": "rechazado", "motivoRechazo": motivo}
+
+
+def _entidad_normalizada(entidad) -> str:
+    return " ".join(normalizar_nombre(entidad))
+
+
+def _sustituye(anterior, final: dict) -> bool:
+    """El distintivo nuevo sustituye al anterior del mismo tipo. Los de tipo
+    «otro» solo si además son de la misma entidad: «otro» agrupa certificados
+    distintos y uno no debe borrar otro."""
+    if not isinstance(anterior, dict) or anterior.get("tipo") != final["tipo"]:
+        return False
+    return final["tipo"] != "otro" or _entidad_normalizada(anterior.get("entidad")) == _entidad_normalizada(final["entidad"])
 
 
 def _decidir(db, admin_uid: str, datos: dict) -> dict:
@@ -477,13 +593,10 @@ def _decidir(db, admin_uid: str, datos: dict) -> dict:
         if cert.get("estado") != "pendiente":
             raise ErrorCertificado("cert_ya_decidido")
         ahora = _ahora_ms()
-        # El titular y el número solo servían para decidir
-        cambios = {"decidido": ahora, "decididoPor": admin_uid,
-                   "propuesta.titular": firestore.DELETE_FIELD, "propuesta.numero": firestore.DELETE_FIELD}
         if decision == "rechazar":
-            cambios.update(estado="rechazado", motivoRechazo=motivo)
-            txn.update(ref, cambios)
+            txn.update(ref, _cambios_rechazo(ahora, admin_uid, motivo))
             return cert, None
+        cambios = _cambios_decision(ahora, admin_uid)
         final = _correcciones(datos, cert.get("propuesta") or {})
         if not _id_perfil(cert):
             raise ErrorCertificado("perfil_no_encontrado")
@@ -495,9 +608,9 @@ def _decidir(db, admin_uid: str, datos: dict) -> dict:
         # Sin titular ni número: el perfil lo descarga todo el mundo
         entrada = {"certId": cert_id, "tipo": final["tipo"], "entidad": final["entidad"],
                    "caducidad": caducidad_ms(final["caducidad"]), "verificadoEn": ahora}
-        # Uno por tipo: el nuevo sustituye al anterior
+        # Uno por tipo (en «otro», por tipo y entidad): el nuevo sustituye al anterior
         lista = [c for c in (perfil.get("certificaciones") or [])
-                 if isinstance(c, dict) and c.get("tipo") != final["tipo"]]
+                 if isinstance(c, dict) and not _sustituye(c, final)]
         txn.update(perfil_ref, {"certificaciones": (lista + [entrada])[-CERTIFICACIONES_MAX:]})
         cambios.update(estado="aprobado", final=final)
         if entrada["caducidad"] is not None:
@@ -532,12 +645,16 @@ def _avisar(db, uid, cert_id: str, aprobado: bool) -> None:
 
 # ── Tareas diarias (revisar_suscripciones_diario) ──
 
-def retirar_caducadas(db) -> int:
+def retirar_caducadas(db, presupuesto_s: float = PRESUPUESTO_DIARIO_S) -> int:
     """Quita del perfil público los distintivos caducados. Devuelve cuántos
     certificados se han revisado; uno que falla no detiene los demás."""
+    inicio = time.monotonic()
     ahora = _ahora_ms()
     revisados = 0
     for snap in db.collection("certificados").where(filter=FieldFilter("caducaEn", "<", ahora)).stream():
+        if time.monotonic() - inicio > presupuesto_s:
+            print("[CERTIFICADOS] Sin tiempo para más caducados: siguen mañana")
+            break
         try:
             _retirar(db, snap.reference, ahora)
             revisados += 1
@@ -567,6 +684,45 @@ def _retirar(db, ref, ahora: int) -> None:
     _quitar(db.transaction())
 
 
+def rechazar_sin_revisar(db, presupuesto_s: float = PRESUPUESTO_DIARIO_S) -> int:
+    """Rechaza los pendientes de más de 60 días con el motivo «sin revisar a
+    tiempo», borra su archivo y avisa al profesional. Devuelve cuántos."""
+    inicio = time.monotonic()
+    ahora = _ahora_ms()
+    rechazados = 0
+    for snap in db.collection("certificados").where(filter=FieldFilter("pendienteHasta", "<", ahora)).stream():
+        if time.monotonic() - inicio > presupuesto_s:
+            print("[CERTIFICADOS] Sin tiempo para más pendientes vencidos: siguen mañana")
+            break
+        try:
+            cert = _rechazar_vencido(db, snap.reference, ahora)
+        except Exception as e:
+            print(f"[CERTIFICADOS] No se pudo rechazar {snap.id}: {type(e).__name__}")
+            continue
+        if cert is not None:
+            _borrar_archivo(db, cert.get("ruta"))
+            _avisar(db, cert.get("uid"), snap.id, aprobado=False)
+            rechazados += 1
+    return rechazados
+
+
+def _rechazar_vencido(db, ref, ahora: int) -> Optional[dict]:
+    """El certificado, si se ha rechazado ahora; None si ya estaba decidido."""
+    @firestore.transactional
+    def _rechazar(txn):
+        snap = ref.get(transaction=txn)
+        cert = (snap.to_dict() or {}) if snap.exists else {}
+        if not isinstance(cert.get("pendienteHasta"), int) or cert["pendienteHasta"] >= ahora:
+            return None
+        if cert.get("estado") != "pendiente":
+            txn.update(ref, {"pendienteHasta": firestore.DELETE_FIELD})
+            return None
+        txn.update(ref, _cambios_rechazo(ahora, DECIDIDO_POR_SISTEMA, MOTIVO_SIN_REVISAR))
+        return cert
+
+    return _rechazar(db.transaction())
+
+
 def _sigue_pendiente(db, nombre: str) -> bool:
     """El archivo es el de un certificado pendiente de decidir."""
     partes = _RUTA.fullmatch(nombre)
@@ -589,6 +745,11 @@ def limpiar_huerfanos(db, presupuesto_s: float = PRESUPUESTO_HUERFANOS_S) -> int
         if time.monotonic() - inicio > presupuesto_s:
             print("[CERTIFICADOS] Sin tiempo para más huérfanos: siguen mañana")
             break
+        # Solo archivos con el nombre exacto de un certificado: otro nombre
+        # (por ejemplo «certificados/{uid}/», que acaba en «/») se borraría
+        # como carpeta entera
+        if not isinstance(blob.name, str) or not _RUTA.fullmatch(blob.name):
+            continue
         creado = getattr(blob, "time_created", None)
         if creado is None or creado.timestamp() * 1000 > limite:
             continue
@@ -598,16 +759,9 @@ def limpiar_huerfanos(db, presupuesto_s: float = PRESUPUESTO_HUERFANOS_S) -> int
         except Exception as e:
             print(f"[CERTIFICADOS] No se pudo comprobar un archivo: {type(e).__name__}")
             continue
-        _borrar_archivo_huerfano(db, blob.name)
+        _borrar_archivo(db, blob.name)
         borrados += 1
     return borrados
-
-
-def _borrar_archivo_huerfano(db, nombre: str) -> None:
-    try:
-        _ayuda("borrar_o_encolar_storage")(db, nombre)
-    except Exception as e:
-        print(f"[CERTIFICADOS] No se pudo borrar ni encargar un huérfano: {type(e).__name__}")
 
 
 # ── Funciones de Firebase ──
@@ -636,7 +790,8 @@ def certificados_enviar(req: https_fn.CallableRequest) -> dict:
     return _ejecutar(req, _enviar)
 
 
-@https_fn.on_call(region=REGION, enforce_app_check=True, timeout_sec=TIMEOUT_S)
+@https_fn.on_call(region=REGION, enforce_app_check=True, timeout_sec=TIMEOUT_S,
+                  max_instances=MAX_INSTANCIAS_DECIDIR)
 def certificados_decidir(req: https_fn.CallableRequest) -> dict:
     """Solo el administrador. Args: certId, decision ('aprobar' o 'rechazar'),
     motivo (al rechazar) y, al aprobar, tipo, entidad y caducidad corregidos."""

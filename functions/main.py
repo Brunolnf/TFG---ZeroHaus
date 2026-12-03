@@ -2220,6 +2220,25 @@ def _texto_prompt_ia(datos_vivienda: dict, resultado: dict, recomendaciones: lis
     )
 
 
+class GeminiNoDisponible(RuntimeError):
+    """Ningún modelo ni región ha dado un JSON válido. `respondio`: alguno
+    llegó a contestar (esa llamada se cobra) pero sin un JSON válido; False si
+    Gemini no respondió nada (modelo que no está en la región, cuota, caída)."""
+
+    def __init__(self, error, respondio: bool):
+        super().__init__(f"Gemini no disponible: {_tipo_error(error)}")
+        self.respondio = respondio
+
+
+def _tipo_error(e) -> str:
+    """Tipo del error y, si lo tiene, su código HTTP («ClientError 404»). Nunca
+    el mensaje: el de la API o el del JSON puede llevar texto del documento."""
+    if e is None:
+        return "sin intentos"
+    codigo = getattr(e, "code", None)
+    return f"{type(e).__name__} {codigo}" if isinstance(codigo, int) and not isinstance(codigo, bool)         else type(e).__name__
+
+
 def _llamar_gemini(contenido, esquema: dict = _ESQUEMA_IA, temperatura: float = 0.4, ubicaciones=None) -> dict:
     """Llama a Gemini en Vertex AI con respuesta JSON estructurada según
     `esquema`. `contenido` es el prompt o una lista de partes (texto, imagen,
@@ -2240,24 +2259,31 @@ def _llamar_gemini(contenido, esquema: dict = _ESQUEMA_IA, temperatura: float = 
         thinking_config=types.ThinkingConfig(thinking_level=types.ThinkingLevel.LOW),
         max_output_tokens=4096,
     )
-    ultimo_error = None
+    ultimo_error, respondio = None, False
     for ubicacion in (GEMINI_UBICACIONES if ubicaciones is None else ubicaciones):
         client = genai.Client(vertexai=True, project=PROJECT_ID, location=ubicacion)
         for modelo in GEMINI_MODELOS:
             try:
                 resp = client.models.generate_content(model=modelo, contents=contenido, config=config)
-                return json.loads(resp.text)
             except Exception as e:  # modelo no disponible en la región, cuota, etc.
                 ultimo_error = e
-                print(f"[IA] {modelo}@{ubicacion} falló: {str(e)[:200]}")
-    raise RuntimeError(f"Gemini no disponible: {ultimo_error}")
+                print(f"[IA] {modelo}@{ubicacion} falló: {_tipo_error(e)}")
+                continue
+            respondio = True
+            try:
+                return json.loads(resp.text)
+            except (TypeError, ValueError) as e:   # sin texto (bloqueada) o JSON cortado
+                ultimo_error = e
+                print(f"[IA] {modelo}@{ubicacion} respondió sin JSON válido: {_tipo_error(e)}")
+    raise GeminiNoDisponible(ultimo_error, respondio)
 
 
-def _consumir_cupo_ia(db, uid: str) -> None:
+def _consumir_cupo_ia(db, uid: str) -> str:
     """Gasta una consulta del límite diario de IA del usuario (compartido por
-    los consejos y la lectura de facturas) y del tope del día entre todos
-    (/limites_ia_global/{AAAAMMDD}), en la misma transacción para que no se
-    cuele en paralelo. Si no quedan, lanza RESOURCE_EXHAUSTED sin gastar nada."""
+    los consejos, la lectura de facturas y la de certificados) y del tope del
+    día entre todos (/limites_ia_global/{AAAAMMDD}), en la misma transacción
+    para que no se cuele en paralelo. Si no quedan, lanza RESOURCE_EXHAUSTED sin
+    gastar nada. Devuelve el día gastado (para _devolver_cupo_ia)."""
     hoy = _hoy_utc()
     limite_ref = db.collection("limites_ia").document(uid)
     global_ref = db.collection("limites_ia_global").document(hoy)
@@ -2289,6 +2315,28 @@ def _consumir_cupo_ia(db, uid: str) -> None:
             "Hoy se ha alcanzado el límite de consultas a la IA. Inténtalo mañana.",
             {"motivo": "global"},
         )
+    return hoy
+
+
+def _devolver_cupo_ia(db, uid: str, dia: str) -> None:
+    """Deshace un _consumir_cupo_ia del día `dia` (AAAAMMDD) cuando Gemini no
+    llegó a responder (una llamada sin respuesta no se cobra): así los
+    reintentos con Gemini caído no agotan el cupo. En una transacción, como el
+    gasto; si ya es otro día, el contador del usuario no se toca."""
+    limite_ref = db.collection("limites_ia").document(uid)
+    global_ref = db.collection("limites_ia_global").document(dia)
+
+    @firestore.transactional
+    def _devolver(txn):
+        d = (limite_ref.get(transaction=txn).to_dict() or {})
+        g = (global_ref.get(transaction=txn).to_dict() or {})
+        usados = int(d.get("usados") or 0) if d.get("dia") == dia else 0
+        if usados > 0:
+            txn.set(limite_ref, {"dia": dia, "usados": usados - 1})
+        if int(g.get("usados") or 0) > 0:
+            txn.set(global_ref, {"usados": int(g["usados"]) - 1})
+
+    _devolver(db.transaction())
 
 
 def _limpiar_respuesta_ia(r: dict) -> dict:
@@ -3066,6 +3114,8 @@ def revisar_suscripciones_diario(event: scheduler_fn.ScheduledEvent) -> None:
         ("[TECNICOS] Perfiles ocultos ya verificados", _mostrar_perfiles_verificados),
         # El distintivo de un certificado caducado no puede seguir en el perfil público
         ("[CERTIFICADOS] Certificados caducados revisados", certificados.retirar_caducadas),
+        # RGPD: un pendiente sin revisar en 60 días no guarda el documento para siempre
+        ("[CERTIFICADOS] Pendientes sin revisar rechazados", certificados.rechazar_sin_revisar),
         # Privacidad: eventos individuales de estadísticas de más de 48 h
         ("[ESTADISTICAS] Eventos antiguos borrados", _purgar_eventos_antiguos),
         # El historial de la app muestra las últimas
@@ -3083,7 +3133,8 @@ def revisar_suscripciones_diario(event: scheduler_fn.ScheduledEvent) -> None:
         try:
             print(f"{texto}: {paso(db)}")
         except Exception as e:
-            print(f"{texto}: no se pudo completar: {e}")
+            # Solo el tipo: el mensaje puede llevar rutas con el uid
+            print(f"{texto}: no se pudo completar: {type(e).__name__}")
 
 
 # ══ Precio de la luz automático (Red Eléctrica → Remote Config) ══
@@ -3288,6 +3339,7 @@ certificados.configurar(
     exigir_email_verificado=_exigir_email_verificado,
     verificar_admin=_verificar_admin,
     consumir_cupo_ia=_consumir_cupo_ia,
+    devolver_cupo_ia=_devolver_cupo_ia,
     llamar_gemini=_llamar_gemini,
     bucket=_bucket,
     borrar_o_encolar_storage=_borrar_o_encolar_storage,

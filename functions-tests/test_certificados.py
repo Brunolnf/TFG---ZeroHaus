@@ -107,7 +107,23 @@ class _Consulta:
     def start_after(self, snap):
         return self._con(despues=snap)
 
+    def count(self, alias=None):
+        """Agregación count(): se cuenta al hacer get(), sin leer documentos."""
+        def get():
+            self._db.agregaciones.append(self._ruta)
+            return [[SimpleNamespace(alias=alias, value=len(self._hallados()))]]
+        return SimpleNamespace(get=get)
+
     def stream(self):
+        self._db.consultas.append(self._ruta)
+        return self._stream()
+
+    def _hallados(self):
+        prefijo = f"{self._ruta}/"
+        return [r for r, d in sorted(self._db.docs.items())
+                if r.startswith(prefijo) and "/" not in r[len(prefijo):] and all(_cumple(d, f) for f in self._filtros)]
+
+    def _stream(self):
         prefijo = f"{self._ruta}/"
         hallados = [_Ref(self._db, r).get() for r, d in sorted(self._db.docs.items())
                     if r.startswith(prefijo) and "/" not in r[len(prefijo):]
@@ -206,6 +222,8 @@ class _FirestoreFalso:
         self.docs, self.versiones = {}, {}
         self.fallos = set()      # rutas cuya escritura falla
         self.al_leer = {}        # ruta → otra llamada que entra justo después de leerla en una transacción
+        self.consultas = []      # colección de cada consulta que lee documentos (stream)
+        self.agregaciones = []   # colección de cada count()
 
     def collection(self, nombre):
         return _Consulta(self, nombre)
@@ -373,6 +391,7 @@ class EnviarTest(_ConCertificados):
         self.assertEqual(self.db.docs["certificados/c1"], {
             "uid": "pro", "tecnicoId": "pro", "ruta": "certificados/pro/c1.pdf", "estado": "pendiente",
             "propuesta": propuesta, "coincideNombre": True, "creado": AHORA,
+            "pendienteHasta": AHORA + certificados.PENDIENTE_MS,
         })
         # El archivo se queda para que lo vea el administrador
         self.assertEqual(self.archivos(), ["certificados/pro/c1.pdf"])
@@ -549,6 +568,91 @@ class EnviarTest(_ConCertificados):
         self.respuesta = lectura()
         self.assertEqual(self.enviar()["estado"], "pendiente")
 
+    def test_con_gemini_caido_los_reintentos_no_agotan_los_cupos(self):
+        self.respuesta = main.GeminiNoDisponible(RuntimeError("503"), respondio=False)
+        for _ in range(main.IA_LIMITE_DIARIO + certificados.ENVIOS_DIA):
+            self.assertEqual(self.motivo(self.enviar), "ia_no_disponible")
+        # Se devuelve el envío del día y la consulta de IA (también la del tope común)
+        self.assertEqual(self.db.docs["limites_certificados/pro"], {"dia": self.hoy(), "enviados": 0})
+        self.assertEqual(self.db.docs["limites_ia/pro"], {"dia": self.hoy(), "usados": 0})
+        self.assertEqual(self.db.docs[f"limites_ia_global/{self.hoy()}"], {"usados": 0})
+        self.respuesta = lectura()
+        self.assertEqual(self.enviar()["estado"], "pendiente")
+        self.assertEqual(self.db.docs["limites_ia/pro"]["usados"], 1)
+
+    def test_si_gemini_contesta_sin_json_valido_es_ilegible_y_no_se_devuelve(self):
+        # Esa llamada se cobra: con este documento no se reintenta gratis
+        self.respuesta = main.GeminiNoDisponible(ValueError("json"), respondio=True)
+        self.assertEqual(self.motivo(self.enviar), "ilegible")
+        self.assertEqual(self.archivos(), [])
+        self.assertEqual(self.db.docs["limites_certificados/pro"]["enviados"], 1)
+        self.assertEqual(self.db.docs["limites_ia/pro"]["usados"], 1)
+
+    def test_sin_cupo_de_ia_el_envio_del_dia_no_cuenta(self):
+        self.db.docs["limites_ia/pro"] = {"dia": self.hoy(), "usados": main.IA_LIMITE_DIARIO}
+        self.assertEqual(self.motivo(self.enviar), "cupo_ia")
+        self.assertEqual(self.db.docs["limites_certificados/pro"]["enviados"], 0)
+
+    def test_la_devolucion_no_pisa_lo_que_gasta_otra_llamada_a_la_vez(self):
+        # Mientras esta llamada gasta su consulta, otra envía c2 con éxito; luego
+        # Gemini falla para esta y solo se devuelve lo suyo
+        self.subir("pro", "c2")
+
+        def otra():
+            self.assertEqual(self.enviar(cert_id="c2")["estado"], "pendiente")
+            self.respuesta = main.GeminiNoDisponible(RuntimeError("503"), respondio=False)
+        self.db.al_leer["limites_ia/pro"] = otra
+        self.assertEqual(self.motivo(self.enviar), "ia_no_disponible")
+        self.assertEqual(self.db.docs["limites_certificados/pro"]["enviados"], 1)
+        self.assertEqual(self.db.docs["limites_ia/pro"]["usados"], 1)
+        self.assertEqual(self.db.docs[f"limites_ia_global/{self.hoy()}"]["usados"], 1)
+
+    def test_de_un_dia_para_otro_no_se_devuelve_al_dia_nuevo(self):
+        self.db.docs["limites_certificados/pro"] = {"dia": "20260920", "enviados": 3}
+        certificados._devolver_envio(self.db, "pro", self.hoy())
+        self.assertEqual(self.db.docs["limites_certificados/pro"], {"dia": "20260920", "enviados": 3})
+        self.db.docs["limites_ia/pro"] = {"dia": self.hoy(), "usados": 4}
+        main._devolver_cupo_ia(self.db, "pro", "20260920")
+        self.assertEqual(self.db.docs["limites_ia/pro"]["usados"], 4)
+
+    def test_sin_envios_ni_sitio_no_se_descarga_el_archivo(self):
+        for preparar in (
+            lambda: self.db.docs.__setitem__("limites_certificados/pro",
+                                             {"dia": self.hoy(), "enviados": certificados.ENVIOS_DIA}),
+            lambda: self.db.docs.update({f"certificados/p{i}": {"uid": "pro", "estado": "pendiente"}
+                                         for i in range(certificados.PENDIENTES_MAX)}),
+        ):
+            with self.subTest():
+                self.subir("pro", "c1")
+                self.storage.llamadas.clear()
+                preparar()
+                self.assertEqual(self.motivo(self.enviar), "limite")
+                self.assertNotIn(("descargar", "certificados/pro/c1.pdf"), self.storage.llamadas)
+
+    def test_los_pendientes_se_cuentan_sin_leerlos(self):
+        for i in range(3):
+            self.db.docs[f"certificados/p{i}"] = {"uid": "pro", "estado": "pendiente"}
+        self.enviar()
+        self.assertIn("certificados", self.db.agregaciones)
+        self.assertNotIn("certificados", self.db.consultas)
+
+    def test_si_la_cuenta_se_esta_borrando_no_se_guarda_y_se_borra_el_archivo(self):
+        self.db.docs["usuarios/pro"]["borrandoDesde"] = AHORA - 1000
+        self.assertEqual(self.motivo(self.enviar), "cuenta_en_borrado")
+        self.assertNotIn("certificados/c1", self.db.docs)
+        self.assertEqual(self.archivos(), [])
+        # Una marca ya caducada no cuenta (el borrado falló y se quitará)
+        self.subir("pro", "c1")
+        self.db.docs["usuarios/pro"]["borrandoDesde"] = AHORA - certificados.BORRADO_CADUCA_MS
+        self.assertEqual(self.enviar()["estado"], "pendiente")
+
+    def test_si_la_purga_borra_al_usuario_mientras_se_lee_no_queda_nada(self):
+        # La purga pasa entre la lectura de Gemini y el guardado
+        self.db.al_leer["certificados/c1"] = lambda: _Ref(self.db, "usuarios/pro").delete()
+        self.assertEqual(self.motivo(self.enviar), "cuenta_en_borrado")
+        self.assertNotIn("certificados/c1", self.db.docs)
+        self.assertEqual(self.archivos(), [])
+
     def test_si_gemini_no_responde_el_registro_no_lleva_datos_del_documento(self):
         self.respuesta = RuntimeError("GARCÍA LÓPEZ BT-12345")
         self.motivo(self.enviar)
@@ -689,6 +793,29 @@ class DecidirTest(_ConCertificados):
         self.assertEqual(lista[-1]["certId"], "c1")
         self.assertNotIn("viejo", [c["certId"] for c in lista])      # el del mismo tipo se sustituye
         self.assertEqual(sum(c["tipo"] == "electricista" for c in lista), 1)
+
+    def test_los_de_tipo_otro_solo_se_sustituyen_con_la_misma_entidad(self):
+        otro = {"certId": "o1", "tipo": "otro", "entidad": "Colegio de Ingenieros", "caducidad": None, "verificadoEn": 1}
+        electricista = {"certId": "e1", "tipo": "electricista", "entidad": "Otra", "caducidad": None, "verificadoEn": 1}
+        self.db.docs["tecnicos/pro"]["certificaciones"] = [otro, electricista]
+        self.decidir(tipo="otro", entidad="Asociación de Fontaneros")
+        self.assertEqual([c["certId"] for c in self.db.docs["tecnicos/pro"]["certificaciones"]], ["o1", "e1", "c1"])
+        # Misma entidad con otras mayúsculas, tildes o partículas: lo sustituye
+        for cert_id, entidad in (("c2", "colegio  ingenieros"), ("c3", "COLEGIO DE INGENIEROS")):
+            self.subir("pro", cert_id)
+            self.enviar(cert_id=cert_id)
+            self.decidir(cert_id=cert_id, tipo="otro", entidad=entidad)
+        ids = [c["certId"] for c in self.db.docs["tecnicos/pro"]["certificaciones"]]
+        self.assertEqual(ids, ["e1", "c1", "c3"])
+        # En los demás tipos, por tipo aunque cambie la entidad
+        self.subir("pro", "c4")
+        self.enviar(cert_id="c4")
+        self.decidir(cert_id="c4", entidad="Otra entidad")
+        self.assertEqual([c["certId"] for c in self.db.docs["tecnicos/pro"]["certificaciones"]], ["c1", "c3", "c4"])
+
+    def test_al_decidir_deja_de_estar_pendiente(self):
+        self.decidir()
+        self.assertNotIn("pendienteHasta", self.db.docs["certificados/c1"])
 
     def test_correcciones_no_validas_no_cambian_nada(self):
         antes = copy.deepcopy(self.db.docs)
@@ -845,10 +972,64 @@ class CaducidadTest(_ConCertificados):
         self.assertEqual(certificados.retirar_caducadas(self.db), 1)
         self.assertNotIn("caducaEn", self.db.docs["certificados/c2"])
 
+    def test_con_tiempo_tasado(self):
+        self.reloj[0] = certificados.caducidad_ms("2028-01-31") + 1
+        self.assertEqual(certificados.retirar_caducadas(self.db, presupuesto_s=-1), 0)
+        self.assertEqual(len(self.db.docs["tecnicos/pro"]["certificaciones"]), 2)
+
     def test_la_tarea_diaria_lo_hace(self):
         self.reloj[0] = certificados.caducidad_ms("2028-01-31") + 1
         inspect.unwrap(main.revisar_suscripciones_diario)(None)
         self.assertEqual(self.db.docs["tecnicos/pro"]["certificaciones"], [])
+
+
+class PendientesSinRevisarTest(_ConCertificados):
+
+    def setUp(self):
+        super().setUp()
+        self.enviar()
+        self.limite = AHORA + certificados.PENDIENTE_MS
+
+    def test_a_los_60_dias_se_rechaza_solo_se_borra_el_archivo_y_se_avisa(self):
+        self.reloj[0] = self.limite
+        self.assertEqual(certificados.rechazar_sin_revisar(self.db), 0)
+        self.reloj[0] = self.limite + 1
+        self.assertEqual(certificados.rechazar_sin_revisar(self.db), 1)
+        cert = self.db.docs["certificados/c1"]
+        self.assertEqual((cert["estado"], cert["motivoRechazo"], cert["decididoPor"], cert["decidido"]),
+                         ("rechazado", "sin revisar a tiempo", "sistema", self.limite + 1))
+        self.assertEqual(cert["propuesta"], {"entidad": "Consejería de Industria", "tipo": "electricista",
+                                             "caducidad": "2030-05-31"})
+        self.assertNotIn("pendienteHasta", cert)
+        self.assertEqual(self.archivos(), [])
+        self.assertIn("motivo", self.db.docs["notificaciones/certificado_c1"]["detalle"])
+        self.assertEqual(len(self.pushes), 1)
+        # Ya no sale en la consulta ni cuenta como pendiente
+        self.assertEqual(certificados.rechazar_sin_revisar(self.db), 0)
+        self.assertEqual(certificados._pendientes(self.db, "pro"), 0)
+
+    def test_uno_ya_decidido_no_se_toca(self):
+        self.decidir()
+        self.db.docs["certificados/c1"]["pendienteHasta"] = AHORA    # resto antiguo
+        self.reloj[0] = self.limite + 1
+        self.assertEqual(certificados.rechazar_sin_revisar(self.db), 0)
+        self.assertEqual(self.db.docs["certificados/c1"]["estado"], "aprobado")
+        self.assertNotIn("pendienteHasta", self.db.docs["certificados/c1"])
+
+    def test_con_tiempo_tasado_y_uno_que_falla_no_para_los_demas(self):
+        self.subir("pro", "c2")
+        self.enviar(cert_id="c2")
+        self.reloj[0] = self.limite + 1
+        self.assertEqual(certificados.rechazar_sin_revisar(self.db, presupuesto_s=-1), 0)
+        self.db.fallos.add("certificados/c1")
+        self.assertEqual(certificados.rechazar_sin_revisar(self.db), 1)
+        self.assertEqual(self.db.docs["certificados/c2"]["estado"], "rechazado")
+        self.assertEqual(self.db.docs["certificados/c1"]["estado"], "pendiente")
+
+    def test_la_tarea_diaria_lo_hace(self):
+        self.reloj[0] = self.limite + 1
+        inspect.unwrap(main.revisar_suscripciones_diario)(None)
+        self.assertEqual(self.db.docs["certificados/c1"]["estado"], "rechazado")
 
 
 class HuerfanosTest(_ConCertificados):
@@ -880,6 +1061,18 @@ class HuerfanosTest(_ConCertificados):
         with mock.patch.object(_Blob, "delete", borrar):
             certificados.limpiar_huerfanos(self.db)
         self.assertEqual(self.limpiezas(), ["certificados/pro/huerfano.pdf"])
+
+    def test_nunca_borra_por_prefijo_ni_nombres_raros(self):
+        viejo = AHORA - 2 * DIA_MS
+        # Un objeto «carpeta» (acaba en «/») borrado como ruta se llevaría la carpeta entera
+        for nombre in ("certificados/pro/", "certificados/pro/raro.txt", "certificados/pro/sub/c9.pdf",
+                       "certificados/a_b.pdf"):
+            self.storage.subir(nombre, PDF, "application/pdf", creado_ms=viejo)
+        self.assertEqual(certificados.limpiar_huerfanos(self.db), 3)
+        self.assertEqual(sorted(self.storage.objetos), [
+            "certificados/a_b.pdf", "certificados/pro/", "certificados/pro/c1.pdf", "certificados/pro/raro.txt",
+            "certificados/pro/reciente.pdf", "certificados/pro/sub/c9.pdf"])
+        self.assertEqual(self.limpiezas(), [])
 
     def test_con_tiempo_tasado(self):
         self.assertEqual(certificados.limpiar_huerfanos(self.db, presupuesto_s=-1), 0)
@@ -972,9 +1165,17 @@ class ConfiguracionCertificadosTest(unittest.TestCase):
 
     def test_main_le_pasa_todas_las_ayudas(self):
         self.assertEqual(set(certificados._AYUDAS), {
-            "exigir_email_verificado", "verificar_admin", "consumir_cupo_ia", "llamar_gemini", "bucket",
+            "exigir_email_verificado", "verificar_admin", "consumir_cupo_ia", "devolver_cupo_ia", "llamar_gemini", "bucket",
             "borrar_o_encolar_storage", "preferencias", "crear_notificacion", "enviar_push"})
         self.assertIs(certificados._AYUDAS["llamar_gemini"], main._llamar_gemini)
+        self.assertIs(certificados._AYUDAS["devolver_cupo_ia"], main._devolver_cupo_ia)
+
+    def test_la_marca_de_borrado_caduca_como_en_pagos(self):
+        import pagos
+        self.assertEqual(certificados.BORRADO_CADUCA_MS, pagos.BORRADO_CADUCA_MS)
+
+    def test_decidir_tiene_techo_de_instancias(self):
+        self.assertLessEqual(main.certificados_decidir.__firebase_endpoint__.maxInstances, 3)
 
     def test_los_avisos_cubren_los_14_idiomas(self):
         self.assertEqual(set(certificados._AVISOS), set(main._TEXTOS_EMAIL))
@@ -1028,6 +1229,35 @@ class UbicacionesGeminiTest(unittest.TestCase):
                 self.models = SimpleNamespace(generate_content=lambda **k: SimpleNamespace(text='{"ok": true}'))
         with mock.patch("google.genai.Client", Cliente):
             self.assertEqual(main._llamar_gemini("hola", ubicaciones=("eu",)), {"ok": True})
+
+    def test_el_registro_solo_lleva_modelo_ubicacion_y_tipo_de_error(self):
+        dato = "GARCÍA LÓPEZ BT-12345"
+
+        class ErrorApi(Exception):
+            code = 404
+
+        def cliente(respuesta):
+            class Cliente:
+                def __init__(self, vertexai, project, location):
+                    def generar(**_):
+                        if isinstance(respuesta, Exception):
+                            raise respuesta
+                        return SimpleNamespace(text=respuesta)
+                    self.models = SimpleNamespace(generate_content=generar)
+            return Cliente
+
+        for respuesta, respondio, tipo in ((ErrorApi(f"404 {dato}"), False, "ErrorApi 404"),
+                                           (f"{dato} (no es JSON)", True, "JSONDecodeError"),
+                                           (None, True, "TypeError")):     # bloqueada: sin texto
+            with self.subTest(tipo=tipo), mock.patch("google.genai.Client", cliente(respuesta)), \
+                    mock.patch("builtins.print") as log, self.assertRaises(main.GeminiNoDisponible) as error:
+                main._llamar_gemini("hola", ubicaciones=("eu",))
+            registro = str(log.call_args_list) + str(error.exception)
+            self.assertNotIn("BT-12345", registro)
+            self.assertNotIn("GARCÍA", registro)
+            self.assertIn(f"{main.GEMINI_MODELOS[0]}@eu", registro)
+            self.assertIn(tipo, registro)
+            self.assertIs(error.exception.respondio, respondio)
 
     def test_los_certificados_nunca_salen_del_eee(self):
         # Ni global ni europe-west2 (Londres), aunque cambie la lista de las facturas
