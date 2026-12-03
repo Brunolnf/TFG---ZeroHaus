@@ -13,6 +13,8 @@ Callables (se invocan desde la app con Firebase Functions)
   eliminar_usuario_completo    Borrado completo de un usuario (solo admin).
   marcar_email_verificado      Marca un email como verificado (solo admin).
   bloquear_usuario             Bloquea o desbloquea una cuenta en Auth y en /usuarios (solo admin).
+  certificados_enviar          Lee con Gemini (solo en la UE) un certificado profesional subido.
+  certificados_decidir         Aprueba o rechaza un certificado y pone el distintivo (solo admin).
 
 Triggers de Firestore
   on_message_created           Nuevo mensaje de chat → push, email y notificación.
@@ -30,13 +32,17 @@ Pub/Sub y programadas
   on_play_rtdn                 Avisos en tiempo real de Google Play (renovaciones…).
   revisar_suscripciones_diario Bloqueos pendientes en Auth, respaldo diario de suscripciones,
                                perfiles profesionales ocultos de cuentas ya verificadas,
-                               reintentos de /limpieza_storage y limpieza de eventos y
-                               notificaciones.
+                               distintivos de certificados caducados, archivos de
+                               certificados huérfanos, reintentos de /limpieza_storage y
+                               limpieza de eventos y notificaciones.
   actualizar_precio_luz_diario Precio de la luz de Remote Config con el PVPC oficial de Red Eléctrica.
 
 Pago con retención (Stripe Connect, modo test): las funciones stripe_* y
 pagos_*, el webhook stripe_webhook y la tarea pagos_liberar_vencidos están en
 pagos.py, con sus secretos (STRIPE_SECRET_KEY y los dos STRIPE_WEBHOOK_SECRET*).
+
+Certificados profesionales con OCR (bloque F): las callables certificados_* y
+las tareas diarias de certificados están en certificados.py.
 
 Secretos (Secret Manager): SMTP_USUARIO y SMTP_CLAVE, para el correo saliente.
   firebase functions:secrets:set SMTP_USUARIO
@@ -125,6 +131,8 @@ COLECCIONES_POR_CAMPO_UID = [
     ("suscripciones",   "uid"),
     # Contador diario de denuncias por autor: su id lleva el uid
     ("limites_denuncias_autor", "uid"),
+    # Certificados profesionales: llevan titular y número hasta la decisión
+    ("certificados",    "uid"),
 ]
 
 # Colecciones donde el usuario aparece en uno de dos campos: las suyas y las
@@ -138,7 +146,7 @@ COLECCIONES_DOBLE_CAMPO = [
 # cuentas_stripe: se borra el documento, no la cuenta en Stripe (la cierra el
 # profesional desde su panel de Stripe; ZeroHaus no puede borrar su historial)
 DOCS_POR_ID = ["usuarios", "tecnicos", "ajustes", "estadisticas", "limites_ia", "verificaciones_email", "avisos_email",
-               "cuentas_stripe", "limites_pagos"]
+               "cuentas_stripe", "limites_pagos", "limites_certificados"]
 
 
 def _verificar_admin(req: https_fn.CallableRequest) -> None:
@@ -233,13 +241,13 @@ def _bucket():
 
 
 def _ruta_limpiable(ruta) -> bool:
-    """La carpeta de un chat o de un perfil («chats/{id}/», acaba en «/») o un
-    archivo dentro de ella. Un prefijo vacío o a medias («chats/c1» también es
+    """La carpeta de un chat, de un perfil o de los certificados de un usuario
+    («chats/{id}/», acaba en «/») o un archivo dentro de ella. Un prefijo vacío o a medias («chats/c1» también es
     el principio de «chats/c10/…») borraría archivos de otros, o el bucket entero."""
     if not isinstance(ruta, str):
         return False
     partes = ruta.split("/")
-    return (len(partes) >= 3 and partes[0] in ("chats", "perfiles")
+    return (len(partes) >= 3 and partes[0] in ("chats", "perfiles", "certificados")
             and all(p not in ("", ".", "..") for p in partes[1:-1])
             and partes[-1] not in (".", ".."))
 
@@ -361,9 +369,11 @@ def _purgar_usuario(db, uid: str) -> dict:
         mensajes_borrados += _borrar_subcoleccion(db, chat.reference, "mensajes")
         chat.reference.delete()
         chats_borrados += 1
-    # Las fotos, antes de borrar los perfiles (igual que los chats)
-    for perfil_id in perfiles:
-        borrados, pendiente = _borrar_o_encolar_storage(db, f"perfiles/{perfil_id}/")
+    # Las fotos, antes de borrar los perfiles (igual que los chats). Y los
+    # documentos de sus certificados, con o sin /certificados: también los
+    # subidos sin llegar a enviarlos (la carpeta va por uid, no por perfil)
+    for carpeta in [f"perfiles/{perfil_id}/" for perfil_id in perfiles] + [f"certificados/{uid}/"]:
+        borrados, pendiente = _borrar_o_encolar_storage(db, carpeta)
         archivos_borrados += borrados
         storage_pendientes += pendiente
     stats["chats"] = chats_borrados
@@ -2205,10 +2215,13 @@ def _texto_prompt_ia(datos_vivienda: dict, resultado: dict, recomendaciones: lis
     )
 
 
-def _llamar_gemini(contenido, esquema: dict = _ESQUEMA_IA, temperatura: float = 0.4) -> dict:
+def _llamar_gemini(contenido, esquema: dict = _ESQUEMA_IA, temperatura: float = 0.4, ubicaciones=None) -> dict:
     """Llama a Gemini en Vertex AI con respuesta JSON estructurada según
     `esquema`. `contenido` es el prompt o una lista de partes (texto, imagen,
-    PDF). Prueba cada modelo configurado en cada región hasta que uno responda."""
+    PDF). Prueba cada modelo configurado en cada región hasta que uno responda.
+    `ubicaciones`: las regiones que se prueban; por defecto GEMINI_UBICACIONES,
+    con el respaldo global. Los certificados pasan solo la de la UE: son datos
+    personales que no deben salir del EEE."""
     from google import genai
     from google.genai import types
 
@@ -2223,7 +2236,7 @@ def _llamar_gemini(contenido, esquema: dict = _ESQUEMA_IA, temperatura: float = 
         max_output_tokens=4096,
     )
     ultimo_error = None
-    for ubicacion in GEMINI_UBICACIONES:
+    for ubicacion in (GEMINI_UBICACIONES if ubicaciones is None else ubicaciones):
         client = genai.Client(vertexai=True, project=PROJECT_ID, location=ubicacion)
         for modelo in GEMINI_MODELOS:
             try:
@@ -3035,9 +3048,10 @@ def _revisar_suscripciones(db) -> int:
 def revisar_suscripciones_diario(event: scheduler_fn.ScheduledEvent) -> None:
     """Revisión diaria. Primero lo que afecta a la seguridad y a los pagos:
     cuentas bloqueadas desactivadas en Auth, suscripciones (red de seguridad
-    por si falla o no está configurado RTDN) y perfiles profesionales ocultos
-    de cuentas ya verificadas; después, la limpieza (eventos de estadísticas,
-    notificaciones antiguas y, al final y con tiempo tasado, los archivos de
+    por si falla o no está configurado RTDN), perfiles profesionales ocultos
+    de cuentas ya verificadas y distintivos de certificados caducados; después,
+    la limpieza (eventos de estadísticas, notificaciones antiguas, documentos de
+    certificados huérfanos y, al final y con tiempo tasado, los archivos de
     Storage pendientes). Cada paso va aparte: un fallo no detiene los demás."""
     db = firestore.client()
     pasos = (
@@ -3045,12 +3059,17 @@ def revisar_suscripciones_diario(event: scheduler_fn.ScheduledEvent) -> None:
         ("[SEGURIDAD] Marcas de deshacer verificación resueltas", _reintentar_deshacer_pendientes),
         ("[SUSCRIPCION] Suscripciones revisadas con Play", _revisar_suscripciones),
         ("[TECNICOS] Perfiles ocultos ya verificados", _mostrar_perfiles_verificados),
+        # El distintivo de un certificado caducado no puede seguir en el perfil público
+        ("[CERTIFICADOS] Certificados caducados revisados", certificados.retirar_caducadas),
         # Privacidad: eventos individuales de estadísticas de más de 48 h
         ("[ESTADISTICAS] Eventos antiguos borrados", _purgar_eventos_antiguos),
         # El historial de la app muestra las últimas
         ("[NOTIFICACIONES] Notificaciones antiguas borradas", _purgar_notificaciones_antiguas),
         # Encargos que pasaron al administrador hace 90 días (rápido: va antes)
         ("[STORAGE] Encargos de limpieza caducados", _caducar_limpiezas_storage),
+        # RGPD: documentos de certificados subidos que no llegaron a enviarse
+        # (con su propio tope de tiempo). Lo que falle va a la cola de abajo
+        ("[CERTIFICADOS] Archivos huérfanos borrados", certificados.limpiar_huerfanos),
         # RGPD: archivos de cuentas y mensajes borrados que Storage no dejó
         # borrar. El último y con presupuesto (LIMPIEZA_STORAGE_PRESUPUESTO_S)
         ("[STORAGE] Limpiezas de Storage terminadas", _procesar_limpiezas_storage),
@@ -3254,3 +3273,21 @@ from pagos import (  # noqa: E402,F401
     pagos_limpiar_stripe, pagos_reintentar, pagos_resolver, pagos_solicitar, pagos_terminar,
     stripe_crear_enlace_cuenta, stripe_estado_cuenta, stripe_webhook,
 )
+
+
+# ══ Certificados profesionales con OCR (bloque F): todo en certificados.py ══
+# Como pagos.py: no importa main y recibe aquí lo que comparte.
+import certificados  # noqa: E402
+
+certificados.configurar(
+    exigir_email_verificado=_exigir_email_verificado,
+    verificar_admin=_verificar_admin,
+    consumir_cupo_ia=_consumir_cupo_ia,
+    llamar_gemini=_llamar_gemini,
+    bucket=_bucket,
+    borrar_o_encolar_storage=_borrar_o_encolar_storage,
+    preferencias=_preferencias,
+    crear_notificacion=_crear_notificacion_in_app,
+    enviar_push=_enviar_push,
+)
+from certificados import certificados_decidir, certificados_enviar  # noqa: E402,F401

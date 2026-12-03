@@ -1424,3 +1424,158 @@ describe("no leídos del otro y nombres reales de los adjuntos", () => {
     }
   });
 });
+
+// Bloque F: certificados profesionales. /certificados lo escribe solo el
+// servidor (certificados_enviar y certificados_decidir) y lleva el titular y
+// el número del documento hasta la decisión: lo leen su dueño y el administrador
+describe("certificados: solo los leen su dueño y el administrador; nadie los escribe desde la app", () => {
+  const certificado = (extra = {}) => ({
+    uid: "pro", tecnicoId: "pro", ruta: "certificados/pro/c1.pdf", estado: "pendiente",
+    propuesta: { titular: "Pro García", entidad: "Industria", numero: "123", tipo: "electricista", caducidad: null },
+    coincideNombre: true, creado: 1, ...extra,
+  });
+
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, "certificados/c1"), certificado());
+      await setDoc(doc(db, "certificados/c2"), certificado({ estado: "aprobado", ruta: "certificados/pro/c2.pdf" }));
+      await setDoc(doc(db, "certificados/c3"), certificado({ uid: "otro", tecnicoId: "otro", ruta: "certificados/otro/c3.pdf" }));
+      await setDoc(doc(db, "limites_certificados/pro"), { dia: "20261203", enviados: 5 });
+    });
+  });
+
+  it("el profesional lee los suyos y los lista como la app (where uid == el suyo)", async () => {
+    const db = verificado("pro");
+    await assertSucceeds(getDoc(doc(db, "certificados/c1")));
+    const suyos = await assertSucceeds(getDocs(query(collection(db, "certificados"), where("uid", "==", "pro"))));
+    assert.equal(suyos.size, 2);
+  });
+
+  it("nadie lee ni lista los de otro; sin verificar, tampoco los propios", async () => {
+    const db = verificado("cliente");
+    await assertFails(getDoc(doc(db, "certificados/c1")));
+    await assertFails(getDocs(query(collection(db, "certificados"), where("uid", "==", "pro"))));
+    await assertFails(getDocs(collection(db, "certificados")));
+    await assertFails(getDocs(query(collection(verificado("pro"), "certificados"), where("estado", "==", "pendiente"))));
+    await assertFails(getDoc(doc(verificado("pro"), "certificados/c3")));
+    await assertFails(getDoc(doc(sinVerificar("pro"), "certificados/c1")));
+    await assertFails(getDocs(query(collection(sinVerificar("pro"), "certificados"), where("uid", "==", "pro"))));
+  });
+
+  it("el administrador lee cualquiera y lista los pendientes como el panel", async () => {
+    const admin = comoAdmin();
+    await assertSucceeds(getDoc(doc(admin, "certificados/c3")));
+    const pendientes = await assertSucceeds(getDocs(query(collection(admin, "certificados"),
+      where("estado", "==", "pendiente"))));
+    assert.equal(pendientes.size, 2);
+  });
+
+  it("nadie crea, cambia ni borra certificados desde la app, tampoco el administrador", async () => {
+    for (const [quien, db] of [["pro", verificado("pro")], ["admin", comoAdmin()]]) {
+      await assertFails(setDoc(doc(db, "certificados/nuevo"), certificado()), `${quien}: crear`);
+      await assertFails(updateDoc(doc(db, "certificados/c1"), { estado: "aprobado" }), `${quien}: aprobar`);
+      await assertFails(updateDoc(doc(db, "certificados/c1"), { "propuesta.tipo": "rite" }), `${quien}: tipo`);
+      await assertFails(deleteDoc(doc(db, "certificados/c1")), `${quien}: borrar`);
+    }
+  });
+
+  it("el límite diario de envíos solo lo usa el servidor", async () => {
+    for (const [quien, db] of [["pro", verificado("pro")], ["admin", comoAdmin()]]) {
+      await assertFails(getDoc(doc(db, "limites_certificados/pro")), `${quien}: leer`);
+      await assertFails(setDoc(doc(db, "limites_certificados/pro"), { dia: "20261203", enviados: 0 }),
+        `${quien}: reiniciar`);
+      await assertFails(deleteDoc(doc(db, "limites_certificados/pro")), `${quien}: borrar`);
+    }
+  });
+});
+
+// El distintivo del perfil público: solo lo escribe certificados_decidir
+describe("certificaciones del perfil profesional: congeladas para la app", () => {
+  const distintivo = { certId: "c2", tipo: "electricista", entidad: "Industria", caducidad: null, verificadoEn: 1 };
+  const perfilApp = (extra = {}) => ({
+    id: "nuevo", uid: "nuevo", nombre: "Nuevo", ciudad: "", rating: 0, opiniones: 0,
+    proyectosCompletados: 0, distanciaKm: 0, especialidades: [], descripcion: "", telefono: "",
+    emailContacto: "nuevo@x.es", latitud: 0, longitud: 0, tipoProfesional: "TECNICO",
+    planActivo: "", suscripcionHasta: 0, ...extra,
+  });
+
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, "usuarios/nuevo"), { uid: "nuevo", tipoUsuario: "Técnico" });
+      await setDoc(doc(db, "usuarios/certificado"), { uid: "certificado", tipoUsuario: "Técnico" });
+      // Perfil con un certificado ya aprobado por el administrador
+      await setDoc(doc(db, "tecnicos/certificado"), perfilApp({
+        id: "certificado", uid: "certificado", nombre: "Certificado", emailContacto: "certificado@x.es",
+        emailVerificado: true, certificaciones: [distintivo],
+      }));
+    });
+  });
+
+  it("nadie crea un perfil con certificaciones, tampoco el administrador", async () => {
+    await assertFails(setDoc(doc(sinVerificar("nuevo"), "tecnicos/nuevo"), perfilApp({ certificaciones: [distintivo] })));
+    await assertFails(setDoc(doc(verificado("nuevo"), "tecnicos/nuevo"), perfilApp({ certificaciones: [] })));
+    await assertFails(setDoc(doc(comoAdmin(), "tecnicos/nuevo"), perfilApp({ certificaciones: [distintivo] })));
+    // Sin ellas, el alta sigue como siempre
+    await assertSucceeds(setDoc(doc(sinVerificar("nuevo"), "tecnicos/nuevo"), perfilApp()));
+    await assertSucceeds(setDoc(doc(comoAdmin(), "tecnicos/otro_alta"), perfilApp({ id: "otro_alta", uid: "otro_alta" })));
+  });
+
+  it("el dueño no se pone, cambia ni quita certificaciones", async () => {
+    const db = verificado("pro");
+    await assertFails(updateDoc(doc(db, "tecnicos/pro"), { certificaciones: [distintivo] }));
+    await assertFails(updateDoc(doc(db, "tecnicos/pro"), { certificaciones: [] }));
+    const suyo = verificado("certificado");
+    await assertFails(updateDoc(doc(suyo, "tecnicos/certificado"),
+      { certificaciones: [{ ...distintivo, tipo: "rite" }] }));
+    await assertFails(updateDoc(doc(suyo, "tecnicos/certificado"),
+      { certificaciones: [distintivo, { ...distintivo, certId: "falso" }] }));
+    await assertFails(updateDoc(doc(suyo, "tecnicos/certificado"), { certificaciones: [] }));
+    await assertFails(updateDoc(doc(suyo, "tecnicos/certificado"), { certificaciones: deleteField() }));
+    // Reescribir el perfil entero sin el campo también lo quitaría
+    await assertFails(setDoc(doc(suyo, "tecnicos/certificado"), perfilApp({
+      id: "certificado", uid: "certificado", nombre: "Certificado", emailContacto: "certificado@x.es",
+      emailVerificado: true,
+    })));
+  });
+
+  it("el administrador tampoco los toca desde la app (va por certificados_decidir)", async () => {
+    const admin = comoAdmin();
+    await assertFails(updateDoc(doc(admin, "tecnicos/pro"), { certificaciones: [distintivo] }));
+    await assertFails(updateDoc(doc(admin, "tecnicos/certificado"), { certificaciones: [] }));
+    await assertFails(updateDoc(doc(admin, "tecnicos/certificado"), { certificaciones: deleteField() }));
+    // Lo demás del perfil lo sigue editando (lo que hace el panel)
+    await assertSucceeds(setDoc(doc(admin, "tecnicos/certificado"), { nombre: "Otro nombre" }, { merge: true }));
+    await assertSucceeds(updateDoc(doc(admin, "tecnicos/pro"), { nombre: "Pro editado" }));
+  });
+
+  it("al reclamar un perfil antiguo no se pueden añadir certificaciones", async () => {
+    const db = env.authenticatedContext("nuevo", { email: "legacy@x.es", email_verified: true }).firestore();
+    await assertFails(updateDoc(doc(db, "tecnicos/legacy"), { uid: "nuevo", certificaciones: [distintivo] }));
+    await assertSucceeds(updateDoc(doc(db, "tecnicos/legacy"), { uid: "nuevo" }));
+  });
+
+  it("con certificaciones, el dueño sigue editando su perfil como hace la app", async () => {
+    const db = verificado("certificado");
+    await assertSucceeds(updateDoc(doc(db, "tecnicos/certificado"), {
+      nombre: "Certificado", ciudad: "Madrid", descripcion: "Instalaciones", telefono: "600000000",
+      emailContacto: "certificado@x.es", especialidades: ["Electricidad"], latitud: 40.4168, longitud: -3.7038,
+    }));
+    // Guardar el objeto Tecnico entero con merge (sin el campo, que la app no serializa)
+    await assertSucceeds(setDoc(doc(db, "tecnicos/certificado"), perfilApp({
+      id: "certificado", uid: "certificado", nombre: "Certificado", emailContacto: "certificado@x.es",
+      descripcion: "Nueva",
+    }), { merge: true }));
+    let despues;
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      despues = (await getDoc(doc(ctx.firestore(), "tecnicos/certificado"))).data();
+    });
+    assert.deepEqual(despues.certificaciones, [distintivo]);
+  });
+
+  it("los clientes ven el distintivo en el perfil público", async () => {
+    const perfil = await assertSucceeds(getDoc(doc(verificado("cliente"), "tecnicos/certificado")));
+    assert.deepEqual(perfil.data().certificaciones, [distintivo]);
+  });
+});
