@@ -1,4 +1,4 @@
-# Estado — 2026-11-20
+# Estado — 2026-12-03
 
 ## Hecho
 - F1 y F2 cerrados. Plan aprobado (`docs/plan.md`). Auditoría en `docs/auditoria.md` (solo local).
@@ -17,6 +17,25 @@
   - Con `pagos_habilitados` apagado no se abre dinero nuevo, pero lo que está en curso se puede terminar.
   - El borrado de cuenta no depende de Stripe: si hay dinero retenido no se borra, y la limpieza en Stripe pasa por la cola `/limpieza_stripe`.
   - Los contracargos solo avisan al administrador; no se le revierte la transferencia al profesional.
+- Bloque I (revisión externa de ChatGPT, verificada: 8 hallazgos confirmados y 1 plausible) fusionado en #61 el 2026-11-26 y desplegado el 2026-12-03. Se desplegaron:
+  - `firestore:rules`;
+  - las functions nuevas `on_mensaje_borrado`, `on_limpieza_storage_creada` y `on_denuncia_resuelta`;
+  - las actualizadas `revisar_suscripciones_diario`, `eliminar_mi_cuenta` y `eliminar_usuario_completo`.
+
+  El CLI de Firebase exige que existan los secretos de Stripe para desplegar cualquier function, así que se crearon `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` y `STRIPE_WEBHOOK_SECRET_CONNECT` con el valor provisional `pendiente`. El servidor rechaza cualquier clave que no empiece por `sk_test_`. En el despliegue, el CLI concedió `roles/secretmanager.secretAccessor` sobre `SMTP_USUARIO` y `SMTP_CLAVE` a la cuenta de servicio de compute, que la tarea diaria necesita para avisar al administrador.
+  - El borrado de cuenta ya no pierde archivos si falla Storage: cola `/limpieza_storage`, reintentada cada día.
+  - El servidor borra el adjunto de un mensaje eliminado, y lo conserva 30 días si el chat tiene una denuncia pendiente.
+  - En la app:
+    - «Restaurar compras» funciona con dos cuentas de ZeroHaus.
+    - Las gráficas van por vivienda.
+    - La vivienda y el informe se guardan en un lote atómico.
+    - El mensaje y el chat se escriben en un mismo lote.
+    - Las respuestas de IA no se cruzan entre informes.
+    - El historial distingue un error de «sin informes».
+  - En las reglas:
+    - `mediaUrl` tiene que llevar el id del propio mensaje.
+    - Los no leídos propios solo se quedan igual o vuelven a 0.
+    - Los del otro solo suben de 1 en 1.
 
 ## Pendiente del usuario
 - **Stripe (para desplegar el bloque E):**
@@ -24,7 +43,7 @@
   2. Dos endpoints de webhook que apunten a `https://europe-west1-zerohaus-2a865.cloudfunctions.net/stripe_webhook`, con la API `2026-10-28.endive`:
      - Plataforma: `payment_intent.succeeded`, `payment_intent.payment_failed`, `charge.dispute.created` y `charge.dispute.closed`.
      - Connect: `account.updated`.
-  3. Guardar los secretos con `firebase functions:secrets:set STRIPE_SECRET_KEY` (sk_test_…), `STRIPE_WEBHOOK_SECRET` y `STRIPE_WEBHOOK_SECRET_CONNECT` (whsec_… de cada endpoint).
+  3. Sustituir los valores provisionales (`pendiente`) de los secretos con `firebase functions:secrets:set STRIPE_SECRET_KEY` (sk_test_…), `STRIPE_WEBHOOK_SECRET` y `STRIPE_WEBHOOK_SECRET_CONNECT` (whsec_… de cada endpoint).
   4. `STRIPE_PUBLISHABLE_KEY=pk_test_…` en `local.properties` (vacía para el AAB de Play).
   5. Los 4 parámetros de pago en Remote Config, con los valores de `remoteconfig.template.json`. Mientras no existan, los pagos están apagados.
 - **Decisiones legales:**
@@ -42,11 +61,10 @@
 
    Después, una prueba manual con una tarjeta de prueba.
 2. Página `https://zerohaus-2a865.web.app/stripe/retorno`, que solo dice «vuelve a la app», y T-E9: borrador de las condiciones de pago y de Stripe como encargado del tratamiento, que necesita revisión legal.
-3. Verificar los hallazgos de la revisión de ChatGPT del 2026-11-19 sobre `fc58110`:
-   - Borrado con Storage fallido.
-   - «Restaurar compras» con dos cuentas de ZeroHaus.
-   - Gráficas que mezclan viviendas.
-   - Vivienda e informe guardados por separado.
-   - Mejoras menores de chat, IA, historial y panel.
-4. Bloque F (certificados) y después H (publicación). T-C4 y los bloques D y E llegan a los usuarios con la próxima versión de la app. Antes, hay que probar en un dispositivo denunciar, bloquear, el panel de denuncias y los pagos.
-5. Worktrees que se pueden borrar: `%TEMP%\wt-observabilidad`, `%TEMP%\wt-endurecer-app` y `.claude/worktrees/agent-*` del checkout principal. `%TEMP%\wt-deploy` se usa para desplegar (tiene el venv de functions).
+3. Bloque F (certificados) y después H (publicación). T-C4 y los bloques D, E e I llegan a los usuarios con la próxima versión de la app. Antes, hay que probar en un dispositivo:
+   - Denunciar, bloquear y el panel de denuncias.
+   - Los pagos.
+   - Las gráficas con dos viviendas: dos informes del piso y uno del chalet.
+4. Worktrees que se pueden borrar: `%TEMP%\wt-observabilidad`, `%TEMP%\wt-endurecer-app` y `.claude/worktrees/agent-*` del checkout principal.
+
+   `%TEMP%\wt-deploy` se usa para desplegar. La limpieza de temporales de Windows le borró archivos y se restauró con `git restore .` y un venv nuevo (Python 3.11) el 2026-11-26. Mejor moverlo fuera de `%TEMP%`.
