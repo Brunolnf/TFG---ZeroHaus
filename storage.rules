@@ -70,8 +70,38 @@ service firebase.storage {
                             && imagenPermitida();
     }
 
-    // Cualquier otra ruta (incluidos los certificados de la función ya
-    // eliminada) queda denegada
+    // Certificados profesionales (bloque F): el profesional sube el documento y
+    // la Cloud Function certificados_enviar lo lee con Gemini. Es un documento
+    // oficial con datos personales: lo ven solo su dueño y el administrador, y
+    // lo borra el servidor al decidir (o al borrar la cuenta).
+    function esAdmin() {
+      return verificado() && 'admin' in request.auth.token && request.auth.token.admin == true;
+    }
+    // La extensión tiene que cuadrar con el tipo declarado: si no, un PDF
+    // subido como «.jpg» (o al revés) llegaría a Gemini con otro tipo
+    function certificadoValido(archivo) {
+      let tipo = request.resource.contentType;
+      return (tipo == 'application/pdf' && archivo.matches('[A-Za-z0-9]{1,128}[.]pdf'))
+          || (tipo == 'image/jpeg' && archivo.matches('[A-Za-z0-9]{1,128}[.]jpg'))
+          || (tipo == 'image/png' && archivo.matches('[A-Za-z0-9]{1,128}[.]png'));
+    }
+    match /certificados/{uid}/{archivo} {
+      allow read: if verificado() && (request.auth.uid == uid || esAdmin());
+      // Solo archivos nuevos (sobrescribir cambiaría el documento que ya está
+      // revisando el administrador) y solo de profesionales: un cliente no
+      // tiene perfil al que añadir el distintivo y solo ocuparía espacio
+      allow create: if verificado()
+                    && request.auth.uid == uid
+                    && resource == null
+                    && request.resource.size < 10 * 1024 * 1024
+                    && certificadoValido(archivo)
+                    // Al final: la lectura de Firestore solo si lo demás vale
+                    && firestore.get(/databases/(default)/documents/usuarios/$(uid)).data.tipoUsuario
+                         in ['Técnico', 'Empresa'];
+      allow update, delete: if false;
+    }
+
+    // Cualquier otra ruta queda denegada
     match /{allPaths=**} {
       allow read, write: if false;
     }

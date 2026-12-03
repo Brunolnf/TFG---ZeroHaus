@@ -21,7 +21,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.zerohaus.Modelos.Certificado
+import com.example.zerohaus.Modelos.DecisionCertificado
 import com.example.zerohaus.Modelos.DecisionDisputa
+import com.example.zerohaus.Modelos.PresentacionCertificado
+import com.example.zerohaus.Modelos.TiposCertificado
+import com.example.zerohaus.Util.getCadenas
+import com.example.zerohaus.Util.tipoCertificado
 import com.example.zerohaus.Modelos.Denuncia
 import com.example.zerohaus.Modelos.FormatoPago
 import com.example.zerohaus.Modelos.Pago
@@ -49,9 +55,11 @@ fun AdminScreen(
     viewModel: AdminViewModel,
     onCerrarSesion: () -> Unit
 ) {
-    LaunchedEffect(Unit) { viewModel.cargar(); viewModel.escucharDenuncias(); viewModel.escucharDisputas(); viewModel.escucharAtencion() }
+    LaunchedEffect(Unit) { viewModel.cargar(); viewModel.escucharDenuncias(); viewModel.escucharDisputas(); viewModel.escucharAtencion(); viewModel.escucharCertificados() }
 
     val context = LocalContext.current
+    // Al salir del panel se borran los certificados descargados a la caché
+    DisposableEffect(Unit) { onDispose { viewModel.borrarArchivosDescargados(context) } }
     var pestana by remember { mutableIntStateOf(0) }
     var denunciaBloquear by remember { mutableStateOf<Denuncia?>(null) }
     val pendientes = viewModel.denuncias.count { it.estado == Denuncia.ESTADO_PENDIENTE }
@@ -107,7 +115,7 @@ fun AdminScreen(
     ) { pv ->
         Column(Modifier.fillMaxSize().padding(pv)) {
 
-            TabRow(selectedTabIndex = pestana, containerColor = MaterialTheme.colorScheme.surface) {
+            ScrollableTabRow(selectedTabIndex = pestana, edgePadding = 0.dp, containerColor = MaterialTheme.colorScheme.surface) {
                 Tab(selected = pestana == 0, onClick = { pestana = 0 }, text = { Text("Usuarios") })
                 Tab(
                     selected = pestana == 1,
@@ -124,6 +132,16 @@ fun AdminScreen(
                     onClick = { pestana = 3 },
                     text = { Text(if (viewModel.atencion.isNotEmpty()) "Requieren atención (${viewModel.atencion.size})" else "Requieren atención") }
                 )
+                Tab(
+                    selected = pestana == 4,
+                    onClick = { pestana = 4 },
+                    text = { Text(if (viewModel.certificados.isNotEmpty()) "Certificados (${viewModel.certificados.size})" else "Certificados") }
+                )
+            }
+
+            if (pestana == 4) {
+                ListaCertificados(viewModel)
+                return@Column
             }
 
             if (pestana == 2) {
@@ -774,5 +792,143 @@ private fun SelectorTipo(tipoActual: String, onCambiar: (String) -> Unit) {
                 )
             }
         }
+    }
+}
+
+/** Certificados pendientes: propuesta de la IA, archivo y decisión con confirmación. */
+@Composable
+private fun ListaCertificados(viewModel: AdminViewModel) {
+    if (viewModel.cargandoCertificados.value) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = VERDE) }
+        return
+    }
+    if (viewModel.certificados.isEmpty()) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text("No hay certificados pendientes", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        return
+    }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        items(viewModel.certificados, key = { it.id }) { cert -> CertificadoCard(cert, viewModel) }
+        item { Spacer(Modifier.height(24.dp)) }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CertificadoCard(cert: Certificado, viewModel: AdminViewModel) {
+    val context = LocalContext.current
+    val es = remember { getCadenas("Español") }
+    val gris = MaterialTheme.colorScheme.onSurfaceVariant
+    val p = cert.propuesta
+    val sdf = remember { SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.forLanguageTag("es-ES")) }
+    // El formulario parte de la propuesta de la IA y el administrador la corrige
+    var tipo by remember(cert.id) { mutableStateOf(p?.tipo ?: TiposCertificado.OTRO) }
+    var entidad by remember(cert.id) { mutableStateOf(p?.entidad.orEmpty()) }
+    var caducidad by remember(cert.id) { mutableStateOf(p?.caducidad.orEmpty()) }
+    var motivo by remember(cert.id) { mutableStateOf("") }
+    var confirmar by remember(cert.id) { mutableStateOf<Boolean?>(null) }   // true = aprobar, false = rechazar
+    val ocupado = viewModel.decidiendoCertificado.value != null
+    val puedeAprobar = DecisionCertificado.puedeAprobar(entidad, caducidad)
+
+    Card(
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                EtiquetaMini("Pendiente", NARANJA)
+                Spacer(Modifier.weight(1f))
+                Text(if (cert.creado > 0) sdf.format(Date(cert.creado)) else "—", fontSize = 11.sp, color = gris)
+            }
+            Text("Profesional: ${viewModel.nombreDe(cert.uid)}", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            if (p != null) {
+                Text("Propuesta de la IA", fontSize = 12.sp, color = gris)
+                Text("Titular: ${p.titular.ifBlank { "—" }}", fontSize = 13.sp)
+                Text("Número: ${p.numero.ifBlank { "—" }}", fontSize = 13.sp)
+                Text("Tipo: ${es.tipoCertificado(p.tipo)} · Entidad: ${p.entidad.ifBlank { "—" }}", fontSize = 13.sp)
+                Text("Caducidad: ${p.caducidad?.let { PresentacionCertificado.fechaDeIso(it) } ?: "sin caducidad"}", fontSize = 13.sp)
+            }
+            when (cert.coincideNombre) {
+                true -> Text("El nombre coincide con el del perfil", fontSize = 13.sp, color = VERDE, fontWeight = FontWeight.Medium)
+                false -> Text("El nombre NO coincide con el del perfil", fontSize = 13.sp, color = ROJO, fontWeight = FontWeight.Medium)
+                null -> {}
+            }
+            OutlinedButton(enabled = !viewModel.abriendoArchivo.value, onClick = {
+                viewModel.abrirArchivo(context, cert) { uri, mime ->
+                    val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    runCatching { context.startActivity(intent) }
+                }
+            }) {
+                Icon(Icons.AutoMirrored.Filled.OpenInNew, null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Abrir archivo", fontSize = 12.sp)
+            }
+
+            Text("Datos definitivos", fontSize = 12.sp, color = gris)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TiposCertificado.TODOS.forEach { t ->
+                    FilterChip(selected = t == tipo, onClick = { tipo = t }, label = { Text(es.tipoCertificado(t), fontSize = 12.sp) })
+                }
+            }
+            OutlinedTextField(
+                value = entidad, onValueChange = { entidad = it.take(DecisionCertificado.ENTIDAD_MAX) },
+                label = { Text("Entidad") }, singleLine = true, modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = caducidad, onValueChange = { caducidad = it.take(10) },
+                label = { Text("Caducidad (AAAA-MM-DD, vacío = no caduca)") }, singleLine = true,
+                isError = !DecisionCertificado.caducidadValida(caducidad), modifier = Modifier.fillMaxWidth(),
+                supportingText = if (DecisionCertificado.caducidadPasada(caducidad, System.currentTimeMillis())) {
+                    { Text("Aviso: esa fecha ya ha pasado (se puede aprobar igualmente)", color = NARANJA) }
+                } else null
+            )
+            OutlinedTextField(
+                value = motivo, onValueChange = { motivo = it.take(DecisionCertificado.MOTIVO_MAX) },
+                label = { Text("Motivo del rechazo (obligatorio para rechazar)") }, modifier = Modifier.fillMaxWidth()
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { confirmar = true }, enabled = !ocupado && puedeAprobar,
+                    colors = ButtonDefaults.buttonColors(containerColor = VERDE)
+                ) { Text("Aprobar", fontSize = 12.sp, color = Color.White) }
+                OutlinedButton(
+                    onClick = { confirmar = false }, enabled = !ocupado && DecisionCertificado.puedeRechazar(motivo)
+                ) { Text("Rechazar", fontSize = 12.sp, color = ROJO) }
+            }
+        }
+    }
+
+    confirmar?.let { aprobar ->
+        AlertDialog(
+            onDismissRequest = { confirmar = null },
+            icon = { Icon(Icons.Default.Verified, null, tint = if (aprobar) VERDE else ROJO) },
+            title = { Text(if (aprobar) "Aprobar certificado" else "Rechazar certificado") },
+            text = {
+                Text(
+                    if (aprobar) "¿Aprobar como «${es.tipoCertificado(tipo)}» de ${entidad.trim()}" +
+                        (if (caducidad.isBlank()) ", sin caducidad" else ", caduca el ${PresentacionCertificado.fechaDeIso(caducidad.trim())}") +
+                        "? Saldrá como distintivo en el perfil público de ${viewModel.nombreDe(cert.uid)} y el archivo se borrará."
+                    else "¿Rechazar con el motivo «${motivo.trim()}»? Se lo verá el profesional y el archivo se borrará."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmar = null
+                        if (aprobar) viewModel.decidirCertificado(cert, true, tipo = tipo, entidad = entidad, caducidad = caducidad)
+                        else viewModel.decidirCertificado(cert, false, motivo = motivo)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = if (aprobar) VERDE else ROJO)
+                ) { Text(if (aprobar) "Aprobar" else "Rechazar", color = Color.White, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = { TextButton(onClick = { confirmar = null }) { Text("Cancelar") } }
+        )
     }
 }

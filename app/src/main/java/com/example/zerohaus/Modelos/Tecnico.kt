@@ -36,7 +36,10 @@ data class Tecnico(
     // Solo lo escribe el servidor (las reglas lo impiden al cliente), así que
     // nunca se serializa: lo rellena RepositorioTecnicos al leer el perfil.
     // null = perfil anterior a este campo (se muestra).
-    @get:Exclude val emailVerificado: Boolean? = null
+    @get:Exclude val emailVerificado: Boolean? = null,
+    // Certificaciones aprobadas por una persona (bloque F): solo las escribe el
+    // servidor, así que nunca se serializa; lo rellena RepositorioTecnicos al leer.
+    @get:Exclude val certificaciones: List<Certificacion> = emptyList()
 ) {
     companion object {
         const val TIPO_TECNICO = "TECNICO"
@@ -54,10 +57,10 @@ fun visiblesEnDirectorio(tecnicos: List<Tecnico>, miUid: String?): List<Tecnico>
 
 /**
  * Datos de un perfil leído de Firestore para guardarlo (con merge) como perfil
- * de [uid]: sin `emailVerificado`, que solo escribe el servidor.
+ * de [uid]: sin `emailVerificado` ni `certificaciones`, que solo escribe el servidor.
  */
 fun datosPerfilReasignado(datos: Map<String, Any?>, uid: String): Map<String, Any?> =
-    datos - "emailVerificado" + mapOf("id" to uid, "uid" to uid)
+    datos - "emailVerificado" - "certificaciones" + mapOf("id" to uid, "uid" to uid)
 
 val Tecnico.esEmpresa: Boolean get() = tipoProfesional == Tecnico.TIPO_EMPRESA
 

@@ -76,6 +76,16 @@ service cloud.firestore {
               'distanciaKm', 'tipoProfesional', 'rating', 'opiniones',
               'proyectosCompletados', 'planActivo', 'suscripcionHasta'];
     }
+    // Distintivos de certificados verificados (bloque F): los pone solo
+    // certificados_decidir y los quita la tarea diaria al caducar. El perfil
+    // es público: si el dueño pudiera escribirlos se pondría el distintivo él
+    // mismo. Tampoco el administrador desde la app: la decisión va por la
+    // Cloud Function, que además borra el documento subido. Se comprueba aparte
+    // de las listas de campos: si un día se añade al modelo de la app, sigue
+    // congelado.
+    function sinCertificaciones() {
+      return !('certificaciones' in request.resource.data.keys());
+    }
     function camposInternosValidos(claves) {
       let d = request.resource.data;
       return (!('id' in claves) || (d.id is string && d.id.size() <= 128))
@@ -214,20 +224,23 @@ service cloud.firestore {
                     && request.resource.data.get('emailVerificado', false) == false
                     && camposPerfilValidos()
                     && camposUbicacionValidos(request.resource.data.keys())
-                    && camposInternosValidos(request.resource.data.keys()))
-                    || esAdmin();
-      allow update: if esAdmin()
+                    && camposInternosValidos(request.resource.data.keys())
+                    && sinCertificaciones())
+                    || (esAdmin() && sinCertificaciones());
+      allow update: if (esAdmin() && noMutaOpcional('certificaciones'))
                     || ((logueado() && resource.data.uid == uid() && noMuta('uid'))
                         && tamanoDocMaximo()
                         && noMuta('rating') && noMuta('opiniones') && noMuta('proyectosCompletados')
                         && noMutaOpcional('planActivo') && noMutaOpcional('suscripcionHasta')
                         && noMutaOpcional('tipoProfesional')
+                        && noMutaOpcional('certificaciones')
                         && edicionPerfilValida())
                     || ((logueado() && docId == uid() && request.resource.data.uid == uid())
                         && tamanoDocMaximo()
                         && noMuta('rating') && noMuta('opiniones') && noMuta('proyectosCompletados')
                         && noMutaOpcional('planActivo') && noMutaOpcional('suscripcionHasta')
                         && noMutaOpcional('tipoProfesional')
+                        && noMutaOpcional('certificaciones')
                         && edicionPerfilValida())
                     // Reclamar un perfil legacy sin uid: solo con el email VERIFICADO
                     // (si no, cualquiera podría registrarse con el correo de otro).
@@ -240,6 +253,7 @@ service cloud.firestore {
                         && noMuta('rating') && noMuta('opiniones') && noMuta('proyectosCompletados')
                         && noMutaOpcional('planActivo') && noMutaOpcional('suscripcionHasta')
                         && noMutaOpcional('tipoProfesional')
+                        && noMutaOpcional('certificaciones')
                         && edicionPerfilValida());
       allow delete: if esAdmin();
 
@@ -628,8 +642,20 @@ service cloud.firestore {
     // deny-all de abajo; si el cliente pudiera borrar un evento, el servidor lo
     // volvería a aplicar, y reiniciar su límite le dejaría saltárselo.
 
-    // La feature de certificados está eliminada: no se define regla, así que
-    // cae en el deny-all de abajo. NO abrir esta colección sin schema real.
+    // Certificados profesionales (bloque F). Los crea certificados_enviar con
+    // la propuesta del OCR y los decide el administrador con
+    // certificados_decidir: nadie los escribe desde la app, tampoco el
+    // administrador (la decisión también toca /tecnicos y borra el archivo).
+    // Llevan el titular y el número del documento hasta la decisión: solo
+    // los leen su dueño y el administrador. Para list la regla se evalúa sobre
+    // la consulta: pasa la de la app (where uid == el suyo) y la del panel
+    // (where estado == pendiente, como administrador).
+    match /certificados/{certId} {
+      allow read: if (logueado() && resource.data.uid == uid()) || esAdmin();
+      allow write: if false;
+    }
+    // /limites_certificados (envíos de certificados del día por usuario):
+    // solo servidor, cae en el deny-all de abajo como /limites_ia.
 
     match /{document=**} {
       allow read, write: if false;

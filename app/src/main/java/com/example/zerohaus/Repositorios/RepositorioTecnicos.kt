@@ -1,5 +1,6 @@
 package com.example.zerohaus.Repositorios
 
+import com.example.zerohaus.Modelos.Certificacion
 import com.example.zerohaus.Modelos.Tecnico
 import com.example.zerohaus.Util.getOrTimeout
 import com.google.firebase.auth.FirebaseAuth
@@ -271,21 +272,22 @@ class RepositorioTecnicos {
 
     /**
      * Perfil con su id, la nota redondeada a una cifra decimal (como se
-     * muestra) y `emailVerificado`, que el modelo no lee ni escribe solo.
+     * muestra), `emailVerificado` y `certificaciones`, que el modelo no lee ni escribe solo.
      */
     private fun aTecnico(doc: DocumentSnapshot): Tecnico? =
         doc.toObject(Tecnico::class.java)?.let { t ->
             t.copy(
                 id = t.id.ifBlank { doc.id },
                 rating = Math.round(t.rating * 10.0) / 10.0,
-                emailVerificado = doc.get("emailVerificado") as? Boolean
+                emailVerificado = doc.get("emailVerificado") as? Boolean,
+                certificaciones = Certificacion.listaDe(doc.get("certificaciones"))
             )
         }
 
     fun obtenerTecnico(id: String, callback: (Tecnico?) -> Unit) {
         db.collection("tecnicos").document(id).get()
             .addOnSuccessListener { doc ->
-                val t = doc.toObject(Tecnico::class.java)
+                val t = doc.toObject(Tecnico::class.java)?.copy(certificaciones = Certificacion.listaDe(doc.get("certificaciones")))
                 callback(if (t != null && t.id.isBlank()) t.copy(id = doc.id) else t)
             }
             .addOnFailureListener { callback(null) }
