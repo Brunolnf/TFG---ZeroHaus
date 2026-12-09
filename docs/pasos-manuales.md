@@ -7,7 +7,7 @@ Estado: ☐ pendiente · ☑ hecho. Actualizada el 2026-12-09.
 
 El orden es el del camino más corto a publicar la 2.4.0 (estado de cada punto de la publicación en [`publicacion.md`](publicacion.md)).
 
-1. ☐ **Desplegar el hosting del #68** (páginas legales con Bruno Linares y `brulinf9@gmail.com`, y la privacidad con la región de Gemini corregida). Lo despliega Claude; solo tienes que darle el permiso → [D](#d-despliegues-los-hace-claude-con-tu-permiso-expreso).
+1. ☑ **Desplegar el hosting del #68** (hecho el 2026-12-09) (páginas legales con Bruno Linares y `brulinf9@gmail.com`, y la privacidad con la región de Gemini corregida). Lo despliega Claude; solo tienes que darle el permiso → [D](#d-despliegues-los-hace-claude-con-tu-permiso-expreso).
 2. ☐ **Datos legales, a confirmar:** responsable y email ya están; confirma si la LSSI (art. 10) exige además NIF y domicilio en tu caso → [G](#g-datos-legales-y-revisión-de-los-borradores).
 3. ☐ **Pruebas en el móvil** de lo nuevo con la build release que firmes tú → [K](#k-pruebas-en-el-móvil-antes-de-publicar).
 4. ☐ **Alertas de coste y de Crashlytics** → [B2](#b2--alertas-de-coste) y [B3](#b3--alertas-de-crashlytics).
@@ -96,7 +96,7 @@ El orden es el del camino más corto a publicar la 2.4.0 (estado de cada punto d
 
 ## D. Despliegues (los hace Claude con tu permiso expreso)
 
-**Primero, el hosting del #68** (páginas legales corregidas): ☐ pendiente, Claude lo despliega en cuanto des el permiso. Orden general: índices → reglas → functions → hosting, siempre desde `C:\Users\bruli\zerohaus-deploy` ([L](#l-limpieza-y-entorno-de-despliegue)). Hecho hasta el 2026-12-09: bloques 0, A, B, C, D, I y F. Falta el de las functions de pagos, que espera a B1. Nunca se tocan roles IAM.
+**Hosting del #68** (páginas legales corregidas): ☑ desplegado el 2026-12-09. Orden general: índices → reglas → functions → hosting, siempre desde `C:\Users\bruli\zerohaus-deploy` ([L](#l-limpieza-y-entorno-de-despliegue)). Hecho hasta el 2026-12-09: bloques 0, A, B, C, D, I y F. Falta el de las functions de pagos, que espera a B1. Nunca se tocan roles IAM.
 
 ## F. Entorno local (solo si fallan las suites)
 
@@ -104,7 +104,7 @@ La ruta del worktree es muy larga. Si Gradle o el venv de Python fallan por long
 
 ## G. Datos legales y revisión de los borradores
 
-1. ☐ **Datos del titular, a confirmar.** Responsable (Bruno Linares) y email (`brulinf9@gmail.com`) ya están en las páginas legales (#68; ☐ pendiente de desplegar el hosting, ver [D](#d-despliegues-los-hace-claude-con-tu-permiso-expreso)). A confirmar: si, según el artículo 10 de la LSSI, hace falta publicar además NIF y domicilio en tu caso. Si hace falta, dáselos a Claude para colocarlos en `public/` y desplegar.
+1. ☐ **Datos del titular, a confirmar.** Responsable (Bruno Linares) y email (`brulinf9@gmail.com`) ya están en las páginas legales (#68, desplegado el 2026-12-09; ver [D](#d-despliegues-los-hace-claude-con-tu-permiso-expreso)). A confirmar: si, según el artículo 10 de la LSSI, hace falta publicar además NIF y domicilio en tu caso. Si hace falta, dáselos a Claude para colocarlos en `public/` y desplegar.
 2. ☐ **Revisión legal de `docs/legal-borrador/`**: copias de `terminos.html` y `privacidad.html` con pagos entre usuarios (Stripe) y certificados, sin publicar, con 11 `[PENDIENTE]` listados en su `LEEME.md` (PSD2, IVA de la comisión, desistimiento, DAC7, bases jurídicas, transferencias fuera del EEE…), con los datos de `docs/plan.md` §4. Cuando estén resueltos, Claude copia los borradores sobre `public/` y despliega. Hasta entonces, no se activan los pagos ni los certificados (`pagos_habilitados` y `certificados_habilitados` en `false`). Para activarlos: revisión resuelta → desplegar las páginas revisadas → poner los interruptores en `true` en Remote Config.
 3. ☐ **Decisiones legales:**
    - Plazo de conservación de los pagos cerrados, que se guardan seudonimizados (plan §4).

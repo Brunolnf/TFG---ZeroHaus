@@ -50,7 +50,7 @@
   Los borradores legales de los pagos y los certificados están en `docs/legal-borrador/`, sin publicar, con 11 `[PENDIENTE]`.
 
 - Limpieza (2026-12-09): quitados los worktrees `%TEMP%\wt-observabilidad`, `%TEMP%\wt-endurecer-app`, `%TEMP%\wt-deploy` y los tres `.claude/worktrees/agent-*`. Ninguno tenía trabajo sin guardar y sus ramas se conservan.
-- Páginas legales: el PR #43 de octubre no llegó a fusionarse, así que `main` (y las páginas publicadas desde el 2026-11-17) tenían `soporte@zerohaus.es`, que no existe, y no nombraban al responsable. Corregido en #68 (fusionado); el #43 está cerrado. **Falta desplegar el hosting: es el primer paso pendiente.**
+- Páginas legales: el PR #43 de octubre no llegó a fusionarse, así que `main` (y las páginas publicadas desde el 2026-11-17) tenían `soporte@zerohaus.es`, que no existe, y no nombraban al responsable. Corregido en #68 (fusionado); el #43 está cerrado. Hosting desplegado el 2026-12-09, junto con `certificados_enviar` (interruptor `certificados_habilitados`, #69).
 - Bloque H preparado en `release/2.4.0` (versionCode 8):
   - R8 sin `-keep` de paquetes enteros; la release compila y arranca en el emulador sin sesión. Falta la prueba con sesión iniciada en un dispositivo.
   - CHANGELOG, notas de Play y propuesta de ficha.
@@ -78,14 +78,13 @@ Lista completa y ordenada en `docs/pasos-manuales.md`.
 - Decisión A5 (revisor del código de Opus). Se usa Sonnet en esfuerzo alto.
 
 ## Siguiente paso
-1. Desplegar el hosting con las páginas legales corregidas (`firebase deploy --only hosting` desde `C:\Users\bruli\zerohaus-deploy`). Pendiente del permiso del usuario.
-2. Cuando estén los secretos de Stripe, desplegar los pagos:
+1. Cuando estén los secretos de Stripe, desplegar los pagos:
    1. Índices.
    2. Reglas.
    3. Functions de pagos.
 
    Después, una prueba con una tarjeta de prueba.
-3. Publicar la 2.4.0:
+2. Publicar la 2.4.0:
    1. El usuario genera y firma el AAB (versionCode 8), porque tiene la clave de firma.
    2. Prueba en un dispositivo con sesión iniciada: leer y escribir cada modelo de Firestore con R8 (chat, informe e historial, reseña, notificaciones, ajustes, suscripción, perfil de profesional y vivienda), denunciar y bloquear y gráficas por vivienda; pagos y certificados solo con su interruptor en `true` durante la prueba.
    3. Subida a prueba interna o cerrada.

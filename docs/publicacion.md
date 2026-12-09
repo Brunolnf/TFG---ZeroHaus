@@ -40,7 +40,7 @@ Lo que tiene que hacer el usuario está, por orden de prioridad, en [`pasos-manu
 
 Los despliegues se hacen desde el worktree `C:\Users\bruli\zerohaus-deploy` (con su venv de Python 3.11). Antes de cada uno, Claude pide permiso expreso; nunca se tocan roles IAM.
 
-0. ☐ **Primero, hosting del #68** (páginas legales con responsable y email reales, y la privacidad con la región de Gemini corregida): `firebase deploy --only hosting` desde el worktree de despliegue. Lo despliega Claude con el permiso del usuario.
+0. ☑ **Hosting del #68** (desplegado el 2026-12-09) (páginas legales con responsable y email reales, y la privacidad con la región de Gemini corregida): `firebase deploy --only hosting` desde el worktree de despliegue. Lo despliega Claude con el permiso del usuario.
 1. ☑ Reglas de Firestore y Storage, functions de los bloques 0, A, D, I y F, e índice `mensajes (emisorUid, fecha)`. Desplegado entre el 2026-11-17 y el 2026-12-09.
 2. ☐ **Cuando estén los secretos de Stripe reales** ([B1](pasos-manuales.md#b1--stripe-en-modo-test)): índices → reglas → functions de pagos → prueba manual con la tarjeta `4242 4242 4242 4242`. Los pagos siguen apagados en producción.
 3. ☐ **Activar pagos y certificados (después de publicar, opcional):** primero la revisión legal de `docs/legal-borrador/` ([G](pasos-manuales.md#g-datos-legales-y-revisión-de-los-borradores)); después copiar los borradores sobre `public/` y desplegar el hosting; solo entonces poner `pagos_habilitados` y `certificados_habilitados` en `true` en Remote Config. Si no se revisan, se publica con ambos apagados.
