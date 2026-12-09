@@ -206,7 +206,7 @@ class TareaDiariaTest(unittest.TestCase):
                 mock.patch.object(main, "_sincronizar_bloqueados", paso("bloqueos", falla=True)), \
                 mock.patch.object(main, "_reintentar_deshacer_pendientes", paso("deshacer", falla=True)), \
                 mock.patch.object(main, "_revisar_suscripciones", paso("suscripciones", falla=True)), \
-                mock.patch.object(main, "_mostrar_perfiles_verificados", paso("perfiles", falla=True)), \
+                mock.patch.object(main, "_mostrar_perfiles_verificados", paso("perfiles", falla=True)),                 mock.patch.object(main.certificados, "retirar_caducadas", paso("caducidad", falla=True)),                 mock.patch.object(main.certificados, "rechazar_sin_revisar", paso("sin_revisar", falla=True)),                 mock.patch.object(main.certificados, "limpiar_huerfanos", paso("huerfanos", falla=True)), \
                 mock.patch.object(main, "_purgar_eventos_antiguos", paso("eventos", falla=True)), \
                 mock.patch.object(main, "_purgar_notificaciones_antiguas", paso("notificaciones", falla=True)), \
                 mock.patch.object(main, "_caducar_limpiezas_storage", paso("caducados", falla=True)), \
@@ -214,8 +214,24 @@ class TareaDiariaTest(unittest.TestCase):
                 mock.patch("builtins.print"):
             inspect.unwrap(main.revisar_suscripciones_diario)(None)
         # Las purgas de privacidad, antes que la limpieza de Storage (que puede tardar)
-        self.assertEqual(orden, ["bloqueos", "deshacer", "suscripciones", "perfiles", "eventos", "notificaciones",
-                                 "caducados", "storage"])
+        # Bloque F: el distintivo caducado, con lo que afecta al perfil público;
+        # los huérfanos, justo antes de la cola de Storage (que reintenta lo que falle)
+        self.assertEqual(orden, ["bloqueos", "deshacer", "suscripciones", "perfiles", "caducidad", "sin_revisar",
+                                 "eventos", "notificaciones", "caducados", "huerfanos", "storage"])
+
+    def test_el_registro_de_un_paso_fallido_solo_lleva_el_tipo_de_error(self):
+        # El mensaje puede llevar una ruta con el uid (certificados/{uid}/…)
+        def falla(db):
+            raise RuntimeError("No se pudo borrar certificados/uid_secreto/c1.pdf")
+        pasos = ("_sincronizar_bloqueados", "_reintentar_deshacer_pendientes", "_revisar_suscripciones",
+                 "_mostrar_perfiles_verificados", "_purgar_eventos_antiguos", "_purgar_notificaciones_antiguas",
+                 "_caducar_limpiezas_storage", "_procesar_limpiezas_storage")
+        with mock.patch.object(main.firestore, "client", lambda: None), mock.patch("builtins.print") as log,                 mock.patch.multiple(main, **{p: falla for p in pasos}),                 mock.patch.multiple(main.certificados, retirar_caducadas=falla, rechazar_sin_revisar=falla,
+                                    limpiar_huerfanos=falla):
+            inspect.unwrap(main.revisar_suscripciones_diario)(None)
+        registro = str(log.call_args_list)
+        self.assertNotIn("uid_secreto", registro)
+        self.assertEqual(registro.count("no se pudo completar: RuntimeError"), len(pasos) + 3)
 
     def test_tiene_540_segundos_de_tiempo_limite(self):
         self.assertEqual(main.revisar_suscripciones_diario.__firebase_endpoint__.timeoutSeconds, 540)
@@ -557,6 +573,9 @@ class _ConServiciosFalsos(unittest.TestCase):
             mock.patch.object(main.auth, "revoke_refresh_tokens", self.revoke),
             mock.patch.object(main, "_enviar_email", lambda destino, *a, **k: self.correos.append(destino)),
             mock.patch.object(main, "_enviar_email_codigo", self._enviar_email_codigo),
+            # Storage vacío: la tarea diaria lista certificados/ (bloque F) y,
+            # sin esto, iría al bucket de verdad
+            mock.patch.object(main.storage, "bucket", lambda name=None: _StorageFalso()),
         ):
             parche.start()
             self.addCleanup(parche.stop)
@@ -1872,8 +1891,9 @@ class BorradoCuentaConStorageTest(_ConStorage):
         self.delete_user.assert_called_once_with("uid_borrado")
         self.assertNotIn("chats/c1", self.db.docs)
         self.assertNotIn("chats/c1/mensajes/m1", self.db.docs)
-        self.assertEqual(respuesta["stats"]["storagePendientes"], 2)
-        self.assertEqual(self.prefijos(), ["chats/c1/", "perfiles/uid_borrado/"])
+        # Bloque F: también la carpeta de sus certificados
+        self.assertEqual(respuesta["stats"]["storagePendientes"], 3)
+        self.assertEqual(self.prefijos(), ["certificados/uid_borrado/", "chats/c1/", "perfiles/uid_borrado/"])
         # Al crearse cada documento, el trigger lo intenta enseguida; Storage sigue caído
         for limpieza_id in self.limpiezas():
             self.disparar_cola(limpieza_id)
@@ -1886,7 +1906,7 @@ class BorradoCuentaConStorageTest(_ConStorage):
         self.reloj[0] = AHORA_MS + main.LIMPIEZA_STORAGE_ESPERA_MS - 1
         self.assertEqual(main._procesar_limpiezas_storage(self.db), 0)          # aún no le toca
         self.reloj[0] += 1
-        self.assertEqual(main._procesar_limpiezas_storage(self.db), 2)
+        self.assertEqual(main._procesar_limpiezas_storage(self.db), 3)
         self.assertEqual(self.limpiezas(), {})
         self.assertEqual(self.storage.objetos, {"chats/ajeno/a1.jpg", "perfiles/otro/foto_perfil"})
 
@@ -1913,11 +1933,12 @@ class BorradoCuentaConStorageTest(_ConStorage):
         for _ in range(main.LIMPIEZA_STORAGE_FALLOS_MAX):
             self.reloj[0] += 30 * main.DIA_MS
             main._procesar_limpiezas_storage(self.db)
-        self.assertEqual(len(self.avisos), 2)
+        self.assertEqual(len(self.avisos), 3)       # chat, perfil y certificados (bloque F)
         for _, asunto, texto in self.avisos:
             self.assertNotIn("uid_borrado", asunto + texto)
         # Ni en el registro: solo el id del encargo, no la ruta del perfil
         self.assertNotIn("perfiles/uid_borrado", str(self.log.call_args_list))
+        self.assertNotIn("certificados/uid_borrado", str(self.log.call_args_list))
 
     def test_si_solo_falla_un_archivo_se_borran_los_demas_y_la_carpeta_queda_encargada(self):
         self.mensaje("c1", "m2", archivo="m2.jpg")
@@ -2252,10 +2273,10 @@ class AdjuntoBorradoTest(_ConStorage):
         for mensaje_id, datos in mensajes.items():
             self.borrar_mensaje("c1", mensaje_id, datos)
         # La carpeta entera ya está en la cola: los 100 adjuntos no se encolan uno a uno
-        self.assertEqual(self.prefijos(), ["chats/c1/", "perfiles/uid_borrado/"])
+        self.assertEqual(self.prefijos(), ["certificados/uid_borrado/", "chats/c1/", "perfiles/uid_borrado/"])
         self.storage.caido = False
         self.reloj[0] += main.LIMPIEZA_STORAGE_ESPERA_MS
-        self.assertEqual(main._procesar_limpiezas_storage(self.db), 2)
+        self.assertEqual(main._procesar_limpiezas_storage(self.db), 3)
         self.assertFalse([o for o in self.storage.objetos if o.startswith("chats/c1/")])
         self.assertEqual(self.storage.objetos, {"chats/c2/m5.jpg", "perfiles/otro/foto_perfil"})
 

@@ -4,7 +4,15 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import android.content.Context
+import android.net.Uri
+import com.example.zerohaus.Modelos.ArchivoCertificado
+import com.example.zerohaus.Modelos.Certificado
 import com.example.zerohaus.Modelos.DecisionDisputa
+import com.example.zerohaus.Modelos.ErroresDecisionCertificado
+import com.example.zerohaus.Modelos.ResultadoDecision
+import com.example.zerohaus.Repositorios.RepositorioCertificados
+import com.example.zerohaus.Util.textoErrorCertificado
 import com.example.zerohaus.Modelos.Denuncia
 import com.example.zerohaus.Modelos.Pago
 import com.example.zerohaus.Modelos.PresentacionPagos
@@ -44,6 +52,14 @@ class AdminViewModel : ViewModel() {
     /** Pago cuya resolución está en curso (desactiva sus botones). */
     val resolviendo = mutableStateOf<String?>(null)
 
+    // Certificados pendientes de revisar (bloque F)
+    private val repoCertificados by lazy { RepositorioCertificados() }
+    private var listenerCertificados: ListenerRegistration? = null
+    val certificados = mutableStateListOf<Certificado>()
+    val cargandoCertificados = mutableStateOf(false)
+    /** Certificado cuya decisión está en curso (desactiva sus botones). */
+    val decidiendoCertificado = mutableStateOf<String?>(null)
+
     val usuarios = mutableStateListOf<Usuario>()
     val cargando = mutableStateOf(false)
     val error = mutableStateOf<String?>(null)
@@ -81,6 +97,68 @@ class AdminViewModel : ViewModel() {
             } else { denuncias.clear(); denuncias.addAll(lista) }
         }
     }
+
+    /** Escucha los certificados pendientes de revisar, los más antiguos primero. */
+    fun escucharCertificados() {
+        if (listenerCertificados != null) return
+        cargandoCertificados.value = true
+        listenerCertificados = repoCertificados.escucharPendientes { lista ->
+            cargandoCertificados.value = false
+            if (lista == null) {
+                listenerCertificados?.remove(); listenerCertificados = null
+                if (FirebaseAuth.getInstance().currentUser != null) error.value = "No se pudieron cargar los certificados"
+            } else { certificados.clear(); certificados.addAll(lista) }
+        }
+    }
+
+    /** La lista estaba desfasada: se quita el certificado y se vuelve a escuchar. */
+    private fun refrescarCertificados(cert: Certificado) {
+        certificados.removeAll { it.id == cert.id }
+        listenerCertificados?.remove(); listenerCertificados = null
+        escucharCertificados()
+    }
+
+    /** Aprueba (con los datos corregidos) o rechaza (con motivo). El servidor comprueba que soy administrador. */
+    fun decidirCertificado(
+        cert: Certificado, aprobar: Boolean,
+        motivo: String? = null, tipo: String? = null, entidad: String? = null, caducidad: String? = null
+    ) {
+        if (decidiendoCertificado.value != null) return
+        decidiendoCertificado.value = cert.id
+        viewModelScope.launch {
+            when (val r = repoCertificados.decidir(cert.id, aprobar, motivo, tipo, entidad, caducidad)) {
+                is ResultadoDecision.Ok -> mensaje.value = if (aprobar) "Certificado aprobado" else "Certificado rechazado"
+                is ResultadoDecision.Error -> {
+                    error.value = ErroresDecisionCertificado.texto(r.motivo) ?: getCadenas("Español").textoErrorCertificado(r.error)
+                    if (ErroresDecisionCertificado.refrescaLista(r.motivo)) refrescarCertificados(cert)
+                }
+            }
+            decidiendoCertificado.value = null
+        }
+    }
+
+    /** Evita el doble toque en «Abrir archivo». */
+    val abriendoArchivo = mutableStateOf(false)
+
+    /**
+     * Descarga el archivo a la caché (sin `downloadUrl`) y entrega su Uri del FileProvider.
+     * Antes de cada descarga se borran las anteriores.
+     */
+    fun abrirArchivo(context: Context, cert: Certificado, alTenerlo: (Uri, String) -> Unit) {
+        if (abriendoArchivo.value) return
+        abriendoArchivo.value = true
+        val app = context.applicationContext
+        viewModelScope.launch {
+            RepositorioCertificados.borrarDescargas(app)
+            val uri = repoCertificados.descargarArchivo(app, cert.ruta)
+            val mime = ArchivoCertificado.nombreLocal(cert.ruta)?.let(ArchivoCertificado::mimeDeNombre)
+            if (uri != null && mime != null) alTenerlo(uri, mime) else error.value = "No se pudo abrir el archivo (¿ya se borró?)"
+            abriendoArchivo.value = false
+        }
+    }
+
+    /** Borra los archivos descargados: al salir del panel. */
+    fun borrarArchivosDescargados(context: Context) = RepositorioCertificados.borrarDescargas(context.applicationContext)
 
     /** Escucha los pagos en disputa. Se ven siempre: resolver no depende del interruptor de pagos. */
     fun escucharDisputas() {
@@ -152,6 +230,7 @@ class AdminViewModel : ViewModel() {
 
     override fun onCleared() {
         listenerDenuncias?.remove()
+        listenerCertificados?.remove()
         jobDisputas?.cancel()
         jobAtencion?.cancel()
         super.onCleared()

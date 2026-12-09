@@ -36,6 +36,8 @@ import com.example.zerohaus.Modelos.esEmpresa
 import com.example.zerohaus.Modelos.esVerificado
 import com.example.zerohaus.Repositorios.RepositorioEstadisticas
 import com.example.zerohaus.Util.LocalCadenas
+import com.example.zerohaus.Util.textoDistintivo
+import com.example.zerohaus.Modelos.PresentacionCertificado
 import com.example.zerohaus.Util.Telefono
 import com.example.zerohaus.ViewModel.PerfilTecnicoViewModel
 import com.example.zerohaus.Modelos.Resena
@@ -317,6 +319,34 @@ fun PerfilTecnicoScreen(
                                     modifier = Modifier.padding(14.dp),
                                     fontStyle = FontStyle.Italic
                                 )
+                            }
+                        }
+                    }
+                }
+
+                // ---- CERTIFICACIONES VERIFICADAS (solo tipo, entidad y caducidad: nunca titular ni número) ----
+                val certificaciones = PresentacionCertificado.visibles(t.certificaciones, System.currentTimeMillis())
+                if (certificaciones.isNotEmpty()) {
+                    item {
+                        Card(
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, borde),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(c.certDistintivos, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                                certificaciones.forEach { cert ->
+                                    val (titulo, caduca) = c.textoDistintivo(cert)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.Verified, null, tint = verde, modifier = Modifier.size(20.dp))
+                                        Spacer(Modifier.width(10.dp))
+                                        Column {
+                                            Text(titulo, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                            if (caduca != null) Text(caduca, fontSize = 12.sp, color = gris)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

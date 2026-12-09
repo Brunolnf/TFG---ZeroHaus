@@ -13,6 +13,8 @@ Callables (se invocan desde la app con Firebase Functions)
   eliminar_usuario_completo    Borrado completo de un usuario (solo admin).
   marcar_email_verificado      Marca un email como verificado (solo admin).
   bloquear_usuario             Bloquea o desbloquea una cuenta en Auth y en /usuarios (solo admin).
+  certificados_enviar          Lee con Gemini (solo en la UE) un certificado profesional subido.
+  certificados_decidir         Aprueba o rechaza un certificado y pone el distintivo (solo admin).
 
 Triggers de Firestore
   on_message_created           Nuevo mensaje de chat → push, email y notificación.
@@ -30,13 +32,17 @@ Pub/Sub y programadas
   on_play_rtdn                 Avisos en tiempo real de Google Play (renovaciones…).
   revisar_suscripciones_diario Bloqueos pendientes en Auth, respaldo diario de suscripciones,
                                perfiles profesionales ocultos de cuentas ya verificadas,
-                               reintentos de /limpieza_storage y limpieza de eventos y
-                               notificaciones.
+                               distintivos de certificados caducados, archivos de
+                               certificados huérfanos, reintentos de /limpieza_storage y
+                               limpieza de eventos y notificaciones.
   actualizar_precio_luz_diario Precio de la luz de Remote Config con el PVPC oficial de Red Eléctrica.
 
 Pago con retención (Stripe Connect, modo test): las funciones stripe_* y
 pagos_*, el webhook stripe_webhook y la tarea pagos_liberar_vencidos están en
 pagos.py, con sus secretos (STRIPE_SECRET_KEY y los dos STRIPE_WEBHOOK_SECRET*).
+
+Certificados profesionales con OCR (bloque F): las callables certificados_* y
+las tareas diarias de certificados están en certificados.py.
 
 Secretos (Secret Manager): SMTP_USUARIO y SMTP_CLAVE, para el correo saliente.
   firebase functions:secrets:set SMTP_USUARIO
@@ -125,6 +131,8 @@ COLECCIONES_POR_CAMPO_UID = [
     ("suscripciones",   "uid"),
     # Contador diario de denuncias por autor: su id lleva el uid
     ("limites_denuncias_autor", "uid"),
+    # Certificados profesionales: llevan titular y número hasta la decisión
+    ("certificados",    "uid"),
 ]
 
 # Colecciones donde el usuario aparece en uno de dos campos: las suyas y las
@@ -138,7 +146,7 @@ COLECCIONES_DOBLE_CAMPO = [
 # cuentas_stripe: se borra el documento, no la cuenta en Stripe (la cierra el
 # profesional desde su panel de Stripe; ZeroHaus no puede borrar su historial)
 DOCS_POR_ID = ["usuarios", "tecnicos", "ajustes", "estadisticas", "limites_ia", "verificaciones_email", "avisos_email",
-               "cuentas_stripe", "limites_pagos"]
+               "cuentas_stripe", "limites_pagos", "limites_certificados"]
 
 
 def _verificar_admin(req: https_fn.CallableRequest) -> None:
@@ -233,13 +241,13 @@ def _bucket():
 
 
 def _ruta_limpiable(ruta) -> bool:
-    """La carpeta de un chat o de un perfil («chats/{id}/», acaba en «/») o un
-    archivo dentro de ella. Un prefijo vacío o a medias («chats/c1» también es
+    """La carpeta de un chat, de un perfil o de los certificados de un usuario
+    («chats/{id}/», acaba en «/») o un archivo dentro de ella. Un prefijo vacío o a medias («chats/c1» también es
     el principio de «chats/c10/…») borraría archivos de otros, o el bucket entero."""
     if not isinstance(ruta, str):
         return False
     partes = ruta.split("/")
-    return (len(partes) >= 3 and partes[0] in ("chats", "perfiles")
+    return (len(partes) >= 3 and partes[0] in ("chats", "perfiles", "certificados")
             and all(p not in ("", ".", "..") for p in partes[1:-1])
             and partes[-1] not in (".", ".."))
 
@@ -361,9 +369,11 @@ def _purgar_usuario(db, uid: str) -> dict:
         mensajes_borrados += _borrar_subcoleccion(db, chat.reference, "mensajes")
         chat.reference.delete()
         chats_borrados += 1
-    # Las fotos, antes de borrar los perfiles (igual que los chats)
-    for perfil_id in perfiles:
-        borrados, pendiente = _borrar_o_encolar_storage(db, f"perfiles/{perfil_id}/")
+    # Las fotos, antes de borrar los perfiles (igual que los chats). Y los
+    # documentos de sus certificados, con o sin /certificados: también los
+    # subidos sin llegar a enviarlos (la carpeta va por uid, no por perfil)
+    for carpeta in [f"perfiles/{perfil_id}/" for perfil_id in perfiles] + [f"certificados/{uid}/"]:
+        borrados, pendiente = _borrar_o_encolar_storage(db, carpeta)
         archivos_borrados += borrados
         storage_pendientes += pendiente
     stats["chats"] = chats_borrados
@@ -2087,13 +2097,18 @@ def _mostrar_perfiles_verificados(db) -> int:
 # un límite diario por usuario para acotar el coste.
 
 # gemini-2.0-flash se apagó en junio de 2026 y gemini-2.5-flash el 20/10/2026
-# (solo sigue para proyectos que ya lo usaban). Se prueba primero la región de
-# la UE y, si el modelo no está disponible allí, el endpoint global. OJO: en
-# los logs de octubre de 2026 europe-west1 devuelve 404 para los dos modelos,
-# así que en la práctica responde siempre `global` (lo dice la política de
-# privacidad). Si Google los publica en europe-west1, se usarán sin cambios.
+# (solo sigue para proyectos que ya lo usaban). Primero la UE y, si el modelo
+# no está disponible allí, el endpoint global como respaldo. europe-west1 daba
+# 404 a los dos modelos (registros de octubre de 2026): según la documentación
+# de Vertex, gemini-3.8-flash está en el endpoint multirregión `eu` y
+# gemini-3.5-flash en europe-west3 (Frankfurt). europe-west2 no: es Londres,
+# fuera del EEE. google-genai forma solo la URL de `eu`
+# (aiplatform.eu.rep.googleapis.com); falta confirmarlo con una llamada real
+# tras desplegar. Mientras responda `global`, la política de privacidad tiene
+# que seguir diciéndolo. Los certificados no usan esta lista: solo la UE
+# (certificados.UBICACIONES_GEMINI).
 GEMINI_MODELOS = [m for m in os.environ.get("GEMINI_MODEL", "gemini-3.5-flash,gemini-3.8-flash").split(",") if m]
-GEMINI_UBICACIONES = ["europe-west1", "global"]
+GEMINI_UBICACIONES = ["eu", "europe-west3", "global"]
 IA_LIMITE_DIARIO = int(os.environ.get("IA_LIMITE_DIARIO", "10"))
 # Tope de consultas a la IA al día entre todos los usuarios: acota el coste
 # aunque alguien use muchas cuentas
@@ -2205,10 +2220,32 @@ def _texto_prompt_ia(datos_vivienda: dict, resultado: dict, recomendaciones: lis
     )
 
 
-def _llamar_gemini(contenido, esquema: dict = _ESQUEMA_IA, temperatura: float = 0.4) -> dict:
+class GeminiNoDisponible(RuntimeError):
+    """Ningún modelo ni región ha dado un JSON válido. `respondio`: alguno
+    llegó a contestar (esa llamada se cobra) pero sin un JSON válido; False si
+    Gemini no respondió nada (modelo que no está en la región, cuota, caída)."""
+
+    def __init__(self, error, respondio: bool):
+        super().__init__(f"Gemini no disponible: {_tipo_error(error)}")
+        self.respondio = respondio
+
+
+def _tipo_error(e) -> str:
+    """Tipo del error y, si lo tiene, su código HTTP («ClientError 404»). Nunca
+    el mensaje: el de la API o el del JSON puede llevar texto del documento."""
+    if e is None:
+        return "sin intentos"
+    codigo = getattr(e, "code", None)
+    return f"{type(e).__name__} {codigo}" if isinstance(codigo, int) and not isinstance(codigo, bool)         else type(e).__name__
+
+
+def _llamar_gemini(contenido, esquema: dict = _ESQUEMA_IA, temperatura: float = 0.4, ubicaciones=None) -> dict:
     """Llama a Gemini en Vertex AI con respuesta JSON estructurada según
     `esquema`. `contenido` es el prompt o una lista de partes (texto, imagen,
-    PDF). Prueba cada modelo configurado en cada región hasta que uno responda."""
+    PDF). Prueba cada modelo configurado en cada región hasta que uno responda.
+    `ubicaciones`: las regiones que se prueban; por defecto GEMINI_UBICACIONES,
+    con el respaldo global. Los certificados pasan solo la de la UE: son datos
+    personales que no deben salir del EEE."""
     from google import genai
     from google.genai import types
 
@@ -2222,24 +2259,31 @@ def _llamar_gemini(contenido, esquema: dict = _ESQUEMA_IA, temperatura: float = 
         thinking_config=types.ThinkingConfig(thinking_level=types.ThinkingLevel.LOW),
         max_output_tokens=4096,
     )
-    ultimo_error = None
-    for ubicacion in GEMINI_UBICACIONES:
+    ultimo_error, respondio = None, False
+    for ubicacion in (GEMINI_UBICACIONES if ubicaciones is None else ubicaciones):
         client = genai.Client(vertexai=True, project=PROJECT_ID, location=ubicacion)
         for modelo in GEMINI_MODELOS:
             try:
                 resp = client.models.generate_content(model=modelo, contents=contenido, config=config)
-                return json.loads(resp.text)
             except Exception as e:  # modelo no disponible en la región, cuota, etc.
                 ultimo_error = e
-                print(f"[IA] {modelo}@{ubicacion} falló: {str(e)[:200]}")
-    raise RuntimeError(f"Gemini no disponible: {ultimo_error}")
+                print(f"[IA] {modelo}@{ubicacion} falló: {_tipo_error(e)}")
+                continue
+            respondio = True
+            try:
+                return json.loads(resp.text)
+            except (TypeError, ValueError) as e:   # sin texto (bloqueada) o JSON cortado
+                ultimo_error = e
+                print(f"[IA] {modelo}@{ubicacion} respondió sin JSON válido: {_tipo_error(e)}")
+    raise GeminiNoDisponible(ultimo_error, respondio)
 
 
-def _consumir_cupo_ia(db, uid: str) -> None:
+def _consumir_cupo_ia(db, uid: str) -> str:
     """Gasta una consulta del límite diario de IA del usuario (compartido por
-    los consejos y la lectura de facturas) y del tope del día entre todos
-    (/limites_ia_global/{AAAAMMDD}), en la misma transacción para que no se
-    cuele en paralelo. Si no quedan, lanza RESOURCE_EXHAUSTED sin gastar nada."""
+    los consejos, la lectura de facturas y la de certificados) y del tope del
+    día entre todos (/limites_ia_global/{AAAAMMDD}), en la misma transacción
+    para que no se cuele en paralelo. Si no quedan, lanza RESOURCE_EXHAUSTED sin
+    gastar nada. Devuelve el día gastado (para _devolver_cupo_ia)."""
     hoy = _hoy_utc()
     limite_ref = db.collection("limites_ia").document(uid)
     global_ref = db.collection("limites_ia_global").document(hoy)
@@ -2271,6 +2315,28 @@ def _consumir_cupo_ia(db, uid: str) -> None:
             "Hoy se ha alcanzado el límite de consultas a la IA. Inténtalo mañana.",
             {"motivo": "global"},
         )
+    return hoy
+
+
+def _devolver_cupo_ia(db, uid: str, dia: str) -> None:
+    """Deshace un _consumir_cupo_ia del día `dia` (AAAAMMDD) cuando Gemini no
+    llegó a responder (una llamada sin respuesta no se cobra): así los
+    reintentos con Gemini caído no agotan el cupo. En una transacción, como el
+    gasto; si ya es otro día, el contador del usuario no se toca."""
+    limite_ref = db.collection("limites_ia").document(uid)
+    global_ref = db.collection("limites_ia_global").document(dia)
+
+    @firestore.transactional
+    def _devolver(txn):
+        d = (limite_ref.get(transaction=txn).to_dict() or {})
+        g = (global_ref.get(transaction=txn).to_dict() or {})
+        usados = int(d.get("usados") or 0) if d.get("dia") == dia else 0
+        if usados > 0:
+            txn.set(limite_ref, {"dia": dia, "usados": usados - 1})
+        if int(g.get("usados") or 0) > 0:
+            txn.set(global_ref, {"usados": int(g["usados"]) - 1})
+
+    _devolver(db.transaction())
 
 
 def _limpiar_respuesta_ia(r: dict) -> dict:
@@ -3035,9 +3101,10 @@ def _revisar_suscripciones(db) -> int:
 def revisar_suscripciones_diario(event: scheduler_fn.ScheduledEvent) -> None:
     """Revisión diaria. Primero lo que afecta a la seguridad y a los pagos:
     cuentas bloqueadas desactivadas en Auth, suscripciones (red de seguridad
-    por si falla o no está configurado RTDN) y perfiles profesionales ocultos
-    de cuentas ya verificadas; después, la limpieza (eventos de estadísticas,
-    notificaciones antiguas y, al final y con tiempo tasado, los archivos de
+    por si falla o no está configurado RTDN), perfiles profesionales ocultos
+    de cuentas ya verificadas y distintivos de certificados caducados; después,
+    la limpieza (eventos de estadísticas, notificaciones antiguas, documentos de
+    certificados huérfanos y, al final y con tiempo tasado, los archivos de
     Storage pendientes). Cada paso va aparte: un fallo no detiene los demás."""
     db = firestore.client()
     pasos = (
@@ -3045,12 +3112,19 @@ def revisar_suscripciones_diario(event: scheduler_fn.ScheduledEvent) -> None:
         ("[SEGURIDAD] Marcas de deshacer verificación resueltas", _reintentar_deshacer_pendientes),
         ("[SUSCRIPCION] Suscripciones revisadas con Play", _revisar_suscripciones),
         ("[TECNICOS] Perfiles ocultos ya verificados", _mostrar_perfiles_verificados),
+        # El distintivo de un certificado caducado no puede seguir en el perfil público
+        ("[CERTIFICADOS] Certificados caducados revisados", certificados.retirar_caducadas),
+        # RGPD: un pendiente sin revisar en 60 días no guarda el documento para siempre
+        ("[CERTIFICADOS] Pendientes sin revisar rechazados", certificados.rechazar_sin_revisar),
         # Privacidad: eventos individuales de estadísticas de más de 48 h
         ("[ESTADISTICAS] Eventos antiguos borrados", _purgar_eventos_antiguos),
         # El historial de la app muestra las últimas
         ("[NOTIFICACIONES] Notificaciones antiguas borradas", _purgar_notificaciones_antiguas),
         # Encargos que pasaron al administrador hace 90 días (rápido: va antes)
         ("[STORAGE] Encargos de limpieza caducados", _caducar_limpiezas_storage),
+        # RGPD: documentos de certificados subidos que no llegaron a enviarse
+        # (con su propio tope de tiempo). Lo que falle va a la cola de abajo
+        ("[CERTIFICADOS] Archivos huérfanos borrados", certificados.limpiar_huerfanos),
         # RGPD: archivos de cuentas y mensajes borrados que Storage no dejó
         # borrar. El último y con presupuesto (LIMPIEZA_STORAGE_PRESUPUESTO_S)
         ("[STORAGE] Limpiezas de Storage terminadas", _procesar_limpiezas_storage),
@@ -3059,7 +3133,8 @@ def revisar_suscripciones_diario(event: scheduler_fn.ScheduledEvent) -> None:
         try:
             print(f"{texto}: {paso(db)}")
         except Exception as e:
-            print(f"{texto}: no se pudo completar: {e}")
+            # Solo el tipo: el mensaje puede llevar rutas con el uid
+            print(f"{texto}: no se pudo completar: {type(e).__name__}")
 
 
 # ══ Precio de la luz automático (Red Eléctrica → Remote Config) ══
@@ -3254,3 +3329,22 @@ from pagos import (  # noqa: E402,F401
     pagos_limpiar_stripe, pagos_reintentar, pagos_resolver, pagos_solicitar, pagos_terminar,
     stripe_crear_enlace_cuenta, stripe_estado_cuenta, stripe_webhook,
 )
+
+
+# ══ Certificados profesionales con OCR (bloque F): todo en certificados.py ══
+# Como pagos.py: no importa main y recibe aquí lo que comparte.
+import certificados  # noqa: E402
+
+certificados.configurar(
+    exigir_email_verificado=_exigir_email_verificado,
+    verificar_admin=_verificar_admin,
+    consumir_cupo_ia=_consumir_cupo_ia,
+    devolver_cupo_ia=_devolver_cupo_ia,
+    llamar_gemini=_llamar_gemini,
+    bucket=_bucket,
+    borrar_o_encolar_storage=_borrar_o_encolar_storage,
+    preferencias=_preferencias,
+    crear_notificacion=_crear_notificacion_in_app,
+    enviar_push=_enviar_push,
+)
+from certificados import certificados_decidir, certificados_enviar  # noqa: E402,F401
