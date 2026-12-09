@@ -4,8 +4,36 @@ Todos los cambios relevantes de ZeroHaus. El formato sigue [Keep a Changelog](ht
 
 ## [Sin publicar]
 
+## [2.4.0] — (sin fecha) · versionCode 8
+
+El versionCode es el 8 y no el 7 porque en octubre se generó un AAB 2.3.1 con el 7 que puede estar subido a Play.
+
+### Añadido
+- **Denunciar y bloquear**: desde el chat y el perfil del profesional se puede denunciar o bloquear a otro usuario, y desde la reseña, denunciarla. Quien está bloqueado no puede escribir a quien lo bloquea. El administrador ve y resuelve las denuncias en su panel y recibe un aviso por correo (como mucho 20 al día y 5 por autor). Las reseñas no se bloquean: para eso está «Denunciar reseña». Al borrar una cuenta se borran también las denuncias que ha recibido.
+- **Certificados profesionales verificados**: el profesional sube un certificado (PDF o imagen, hasta 10 MB), la IA lo lee y propone, y siempre decide el administrador. El perfil público muestra solo el tipo, la entidad y la caducidad, con un distintivo. El archivo se borra en cuanto se decide. La lectura usa Gemini solo en servidores de la UE (`eu` y `europe-west3`).
+- **Pago con retención con Stripe Connect (modo test y desactivado por defecto)**: el cliente paga a la plataforma, el dinero queda retenido y se libera al profesional al confirmar el trabajo o al vencer el plazo, con disputa y reembolso si hay problema. Solo funciona en modo test (el servidor rechaza las claves que no lo son) y queda oculto mientras el interruptor `pagos_habilitados` de Remote Config esté apagado, que es su valor por defecto. Comisión, plazo de liberación e importe máximo se configuran en Remote Config y los aplica el servidor. Con el interruptor apagado no se abre dinero nuevo, pero lo que está en curso se puede terminar. Contracargos: solo avisan al administrador.
+- **Gráficas por vivienda**, con selector: con un solo informe de la vivienda no hay evolución, solo su consumo.
+- **Restaurar compras** funciona con dos cuentas de ZeroHaus en el mismo móvil: cuenta solo las compras de la cuenta actual y, si ninguna lo es, avisa en vez de quedarse cargando.
+- Borradores de textos legales para los pagos y los certificados en `docs/legal-borrador/` (sin publicar, pendientes de revisión legal) y página `/stripe/retorno` en el hosting.
+
 ### Corregido
 - **Contacto y responsable**: las páginas legales y el botón «Contactar» escribían a `soporte@zerohaus.es`, que no existe, y no nombraban al responsable. Ahora son Bruno Linares y `brulinf9@gmail.com` (el cambio del PR #43 no había llegado a `main`).
+- **Borrado de cuenta más robusto**: cancela antes la renovación en Google Play; si Play no responde no se borra y se puede reintentar, y si hay que cancelarla a mano la app lo avisa con el enlace de gestión. Si Storage falla, los archivos pendientes pasan a una cola con reintento diario y aviso al administrador, y ya no quedan perfiles vacíos ni antiguos. Si hay dinero retenido, la cuenta no se borra.
+- Al borrar un mensaje con adjunto, el servidor borra también el archivo (lo conserva 30 días si el chat tiene una denuncia pendiente).
+- Vivienda e informe se guardan en un lote atómico: reintentar el preestudio ya no deja una vivienda de más. El mensaje y el chat también se escriben en un mismo lote.
+- Las respuestas de la IA ya no se cruzan entre informes ni idiomas, y el historial distingue «sin informes» de «no se ha podido cargar». El último informe se pide con `orderBy` y `limit(1)`.
+- El aviso de borrar la cuenta con un plan vigente explica que la suscripción se cancela y se pierde el periodo pagado.
+
+### Seguridad
+- **Auditoría de seguridad** (`docs/auditoria.md`): ningún hallazgo crítico, alto ni medio abierto.
+- **Reglas de Firestore y Storage**: reseñas, chats, mensajes y usuarios con campos y tamaños acotados y sin autovaloración; imágenes de tipos cerrados y ruta de perfil acotada; `mediaUrl` con el id del propio mensaje; los no leídos propios solo se quedan igual o vuelven a 0, y los del otro suben de 1 en 1.
+- **Functions**: límite de instancias global y por función, tarea diaria sin recorridos completos, cupos de correo, código de verificación ligado al email, alta de perfiles profesionales controlada, prompt de IA recortado con idiomas de lista cerrada y tope global diario de IA, eventos reentregados que no cuentan doble, y el nombre de la reseña fijado por el servidor.
+- **App**: carpeta compartida propia, factura borrada tras leerla, adjuntos solo `https` del bucket de ZeroHaus y acciones de CI fijadas por SHA.
+- **Revisión externa** (ChatGPT, verificada: 8 hallazgos confirmados y 1 plausible), cerrada en esta versión: lo descrito arriba sobre la cola de limpieza, los adjuntos, Restaurar compras, las gráficas por vivienda, los lotes atómicos y las respuestas de IA.
+
+### Mejorado
+- **Observabilidad**: Crashlytics recibe un identificador seudónimo (SHA-256 del uid, sin datos personales) y la versión en cada fallo; un despliegue completo ya no pisa `precio_electricidad` de Remote Config.
+- Las facturas y los consejos de IA prueban primero los servidores de la UE y después `global`.
 
 ## [2.3.0] — 2026-10-09 · versionCode 6
 

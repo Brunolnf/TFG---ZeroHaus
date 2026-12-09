@@ -39,8 +39,8 @@ android {
         applicationId = "es.zerohaus.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 6
-        versionName = "2.3"   // factura con IA, IRPF, plan por etapas y arreglos del diagnóstico
+        versionCode = 8   // el 7 se usó en un AAB 2.3.1 de octubre que puede estar subido a Play
+        versionName = "2.4.0"   // denunciar y bloquear, certificados, gráficas por vivienda y auditoría de seguridad
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["MAPS_API_KEY"] = localProps.getProperty("MAPS_API_KEY", "")
