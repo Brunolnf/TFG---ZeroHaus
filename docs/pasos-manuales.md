@@ -7,18 +7,18 @@ Estado: ☐ pendiente · ☑ hecho. Actualizada el 2026-12-09.
 
 El orden es el del camino más corto a publicar la 2.4.0 (estado de cada punto de la publicación en [`publicacion.md`](publicacion.md)).
 
-1. ☐ **Datos legales:** titular (nombre o razón social, NIF y domicilio) y email de contacto → [G](#g-datos-legales-y-revisión-de-los-borradores). Sin ellos las páginas legales no están completas.
-2. ☐ **Pruebas en el móvil** de lo nuevo con la build release que te dé Claude → [K](#k-pruebas-en-el-móvil-antes-de-publicar).
-3. ☐ **Alertas de coste y de Crashlytics** → [B2](#b2--alertas-de-coste) y [B3](#b3--alertas-de-crashlytics).
-4. ☐ **Play Console:** estado de operador (DSA) y Seguridad de los datos → [J](#j-play-console-estado-de-operador-dsa-y-seguridad-de-los-datos).
-5. ☐ **Play Console:** suscripciones, notificaciones, testers de licencia, ficha, cuenta de prueba, clasificación y subida del AAB → [C](#c-play-console).
-6. ☐ **Revisión legal** de `docs/legal-borrador/` (11 `[PENDIENTE]`) y las decisiones legales → [G](#g-datos-legales-y-revisión-de-los-borradores). Necesaria antes de activar los pagos; para publicar sin pagos puede ir después.
-7. ☐ **Stripe en modo test** (cuenta, 2 webhooks, 3 secretos, clave publicable y 4 parámetros de Remote Config) → [B1](#b1--stripe-en-modo-test). Hace falta para probar los pagos; no para publicar con los pagos apagados.
-8. ☐ **Decisión sobre el permiso `secretAccessor` de SMTP** → [H](#h-decisiones-técnicas-y-prueba-de-gemini).
-9. ☐ **Prueba de Gemini en la UE** → [H](#h-decisiones-técnicas-y-prueba-de-gemini).
-10. ☐ **App Check con Play Integrity**, solo después de publicar → [B4](#b4--app-check-con-play-integrity).
-11. ☐ **Decisión A5** (revisor del código de Opus) → [A](#a-decisiones).
-12. ☐ **Limpieza:** cerrar el PR #43 y borrar worktrees → [L](#l-limpieza-y-entorno-de-despliegue).
+1. ☐ **Desplegar el hosting del #68** (páginas legales con Bruno Linares y `brulinf9@gmail.com`, y la privacidad con la región de Gemini corregida). Lo despliega Claude; solo tienes que darle el permiso → [D](#d-despliegues-los-hace-claude-con-tu-permiso-expreso).
+2. ☐ **Datos legales, a confirmar:** responsable y email ya están; confirma si la LSSI (art. 10) exige además NIF y domicilio en tu caso → [G](#g-datos-legales-y-revisión-de-los-borradores).
+3. ☐ **Pruebas en el móvil** de lo nuevo con la build release que firmes tú → [K](#k-pruebas-en-el-móvil-antes-de-publicar).
+4. ☐ **Alertas de coste y de Crashlytics** → [B2](#b2--alertas-de-coste) y [B3](#b3--alertas-de-crashlytics).
+5. ☐ **Play Console:** estado de operador (DSA) y Seguridad de los datos → [J](#j-play-console-estado-de-operador-dsa-y-seguridad-de-los-datos).
+6. ☐ **Play Console:** suscripciones, notificaciones, testers de licencia, ficha, cuenta de prueba, clasificación y subida del AAB firmado por ti → [C](#c-play-console).
+7. ☐ **Revisión legal** de `docs/legal-borrador/` (11 `[PENDIENTE]`) y las decisiones legales → [G](#g-datos-legales-y-revisión-de-los-borradores). La 2.4.0 se publica con los pagos y los certificados apagados; activarlos (Remote Config) exige antes esta revisión y desplegar las páginas revisadas. Para publicar apagados puede ir después.
+8. ☐ **Stripe en modo test** (cuenta, 2 webhooks, 3 secretos, clave publicable y 4 parámetros de Remote Config) → [B1](#b1--stripe-en-modo-test). Hace falta para probar los pagos; no para publicar con los pagos apagados.
+9. ☐ **Decisión sobre el permiso `secretAccessor` de SMTP** → [H](#h-decisiones-técnicas-y-prueba-de-gemini).
+10. ☐ **Prueba de Gemini en la UE** → [H](#h-decisiones-técnicas-y-prueba-de-gemini).
+11. ☐ **App Check con Play Integrity**, solo después de publicar → [B4](#b4--app-check-con-play-integrity).
+12. ☐ **Decisión A5** (revisor del código de Opus) → [A](#a-decisiones).
 
 ## A. Decisiones
 
@@ -40,7 +40,7 @@ El orden es el del camino más corto a publicar la 2.4.0 (estado de cada punto d
   2. *Connect* («Eventos de cuentas conectadas»): `account.updated`.
 - **Secretos:** hoy `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` y `STRIPE_WEBHOOK_SECRET_CONNECT` valen el provisional `pendiente` (el CLI de Firebase exige que existan para desplegar cualquier function; el servidor rechaza todo lo que no empiece por `sk_test_`). Sustitúyelos con `firebase functions:secrets:set <NOMBRE>` (lo pide el terminal): `STRIPE_SECRET_KEY` = `sk_test_…`; `STRIPE_WEBHOOK_SECRET` = `whsec_…` del endpoint de plataforma; `STRIPE_WEBHOOK_SECRET_CONNECT` = `whsec_…` del endpoint de Connect.
 - **Clave publicable:** `STRIPE_PUBLISHABLE_KEY=pk_test_…` en `local.properties` del checkout principal. Para el AAB de Play va **vacía**.
-- **Remote Config:** crear los 4 parámetros de pago con los valores de `remoteconfig.template.json`: `pagos_habilitados` (`false`), `pago_comision_pct` (`10`), `pago_liberacion_dias` (`7`) y `pago_importe_max_eur` (`3000`). Mientras no existan, los pagos están apagados. Para la prueba, `pagos_habilitados` en `true` solo durante la prueba; en producción vuelve a `false`.
+- **Remote Config:** crear los 4 parámetros de pago con los valores de `remoteconfig.template.json`: `pagos_habilitados` (`false`), `pago_comision_pct` (`10`), `pago_liberacion_dias` (`7`) y `pago_importe_max_eur` (`3000`). Mientras no existan, los pagos están apagados. Añade también `certificados_habilitados` (`false`), con el mismo criterio. Para la prueba, `pagos_habilitados` en `true` solo durante la prueba; en producción vuelve a `false`.
 - Comprobar: `firebase functions:secrets:get STRIPE_SECRET_KEY` lista una versión activa distinta de `pendiente`; los dos endpoints muestran «Activo».
 - Después Claude despliega índices → reglas → functions de pagos, y haces la prueba con la tarjeta `4242 4242 4242 4242` ([K](#k-pruebas-en-el-móvil-antes-de-publicar)).
 - Respóndeme: «hecho B1».
@@ -96,7 +96,7 @@ El orden es el del camino más corto a publicar la 2.4.0 (estado de cada punto d
 
 ## D. Despliegues (los hace Claude con tu permiso expreso)
 
-Orden: índices → reglas → functions → hosting, siempre desde `C:\Users\bruli\zerohaus-deploy` ([L](#l-limpieza-y-entorno-de-despliegue)). Hecho hasta el 2026-12-09: bloques 0, A, B, C, D, I y F. Falta el de las functions de pagos, que espera a B1. Nunca se tocan roles IAM.
+**Primero, el hosting del #68** (páginas legales corregidas): ☐ pendiente, Claude lo despliega en cuanto des el permiso. Orden general: índices → reglas → functions → hosting, siempre desde `C:\Users\bruli\zerohaus-deploy` ([L](#l-limpieza-y-entorno-de-despliegue)). Hecho hasta el 2026-12-09: bloques 0, A, B, C, D, I y F. Falta el de las functions de pagos, que espera a B1. Nunca se tocan roles IAM.
 
 ## F. Entorno local (solo si fallan las suites)
 
@@ -104,8 +104,8 @@ La ruta del worktree es muy larga. Si Gradle o el venv de Python fallan por long
 
 ## G. Datos legales y revisión de los borradores
 
-1. ☐ **Datos del titular** (nombre o razón social, NIF, domicilio) y email de contacto. La privacidad publicada dice «[titular legal: nombre/razón social, NIF y domicilio a completar]» (LSSI art. 10). Claude los coloca en `public/` y despliega el hosting.
-2. ☐ **Revisión legal de `docs/legal-borrador/`**: copias de `terminos.html` y `privacidad.html` con pagos entre usuarios (Stripe) y certificados, sin publicar, con 11 `[PENDIENTE]` listados en su `LEEME.md` (PSD2, IVA de la comisión, desistimiento, DAC7, bases jurídicas, transferencias fuera del EEE…), con los datos de `docs/plan.md` §4. Cuando estén resueltos, Claude copia los borradores sobre `public/` y despliega. Hasta entonces, no se activan los pagos.
+1. ☐ **Datos del titular, a confirmar.** Responsable (Bruno Linares) y email (`brulinf9@gmail.com`) ya están en las páginas legales (#68; ☐ pendiente de desplegar el hosting, ver [D](#d-despliegues-los-hace-claude-con-tu-permiso-expreso)). A confirmar: si, según el artículo 10 de la LSSI, hace falta publicar además NIF y domicilio en tu caso. Si hace falta, dáselos a Claude para colocarlos en `public/` y desplegar.
+2. ☐ **Revisión legal de `docs/legal-borrador/`**: copias de `terminos.html` y `privacidad.html` con pagos entre usuarios (Stripe) y certificados, sin publicar, con 11 `[PENDIENTE]` listados en su `LEEME.md` (PSD2, IVA de la comisión, desistimiento, DAC7, bases jurídicas, transferencias fuera del EEE…), con los datos de `docs/plan.md` §4. Cuando estén resueltos, Claude copia los borradores sobre `public/` y despliega. Hasta entonces, no se activan los pagos ni los certificados (`pagos_habilitados` y `certificados_habilitados` en `false`). Para activarlos: revisión resuelta → desplegar las páginas revisadas → poner los interruptores en `true` en Remote Config.
 3. ☐ **Decisiones legales:**
    - Plazo de conservación de los pagos cerrados, que se guardan seudonimizados (plan §4).
    - Si, ante un contracargo después de liberar, se le revierte la transferencia al profesional (hoy solo se avisa al administrador).
@@ -122,11 +122,11 @@ La ruta del worktree es muy larga. Si Gradle o el venv de Python fallan por long
 
 ## K. Pruebas en el móvil antes de publicar
 
-Con la build release que te dé Claude (sin la clave de Stripe, salvo la prueba de pagos):
+Con la build release que firmes tú (sin la clave de Stripe, salvo la prueba de pagos):
 
-1. ☐ **Arranque de la release** (R8) sin cierres, y un fallo de prueba que llegue a Crashlytics con la traza legible.
+1. ☐ **Release con R8 y sesión iniciada** (ya probada en el emulador sin sesión): sin cierres y, para cada modelo de Firestore, leer y escribir: abrir y enviar en un chat, generar un informe y abrir el historial, publicar una reseña, ver las notificaciones, cambiar un ajuste, ver la suscripción, editar el perfil de profesional y crear o editar una vivienda. Y un fallo de prueba que llegue a Crashlytics con la traza legible.
 2. ☐ **Denunciar y bloquear:** denunciar a un usuario desde el chat y desde su perfil, denunciar una reseña, bloquear y comprobar que el bloqueado no puede escribirte; ver y resolver la denuncia en el panel de administrador y comprobar que llega el aviso al correo.
-3. ☐ **Certificados:** subir uno desde un perfil profesional, ver su estado, revisarlo desde el panel de administrador (aprobar y rechazar), comprobar el distintivo en el perfil público y que el archivo se borra.
+3. ☐ **Certificados** (con `certificados_habilitados` en `true` solo para la prueba; después, otra vez en `false`): subir uno desde un perfil profesional, ver su estado, revisarlo desde el panel de administrador (aprobar y rechazar), comprobar el distintivo en el perfil público y que el archivo se borra.
 4. ☐ **Gráficas por vivienda:** dos viviendas, con dos informes del piso y uno del chalet. El piso muestra su evolución; el chalet, solo su consumo. Un reintento del preestudio deja una sola vivienda y un solo informe nuevo.
 5. ☐ **Restaurar compras** con dos cuentas de ZeroHaus en el mismo móvil.
 6. ☐ **Borrado de cuenta** con una suscripción vigente (avisa de que se cancela) y sin ella.
@@ -135,6 +135,4 @@ Con la build release que te dé Claude (sin la clave de Stripe, salvo la prueba 
 
 ## L. Limpieza y entorno de despliegue
 
-1. **Worktree de despliegue:** `C:\Users\bruli\zerohaus-deploy`, creado el 2026-12-09 con su venv (Python 3.11). Los despliegues se hacen desde ahí; no lo borres. Ya se puede borrar `%TEMP%\wt-deploy`: la limpieza de temporales de Windows le borró archivos dos veces.
-2. ☐ **Cerrar el PR #43** («fix(legal): páginas legales completas, contacto real y versión 2.3.1»): lo sustituye el #68 («responsable y email de contacto reales»). Cerrar sin fusionar.
-3. ☐ **Worktrees que se pueden borrar:** `%TEMP%\wt-observabilidad`, `%TEMP%\wt-endurecer-app` y `.claude/worktrees/agent-*` del checkout principal.
+**Worktree de despliegue:** `C:\Users\bruli\zerohaus-deploy`, creado el 2026-12-09 con su venv (Python 3.11). Los despliegues se hacen desde ahí; no lo borres. Limpieza hecha (2026-12-09): #43 cerrado, worktrees antiguos y `%TEMP%\wt-deploy` borrados.

@@ -103,7 +103,7 @@ https://zerohaus-2a865.web.app/privacidad
 
 ## PROPUESTA para la 2.4.0 (pendiente de tu OK; la ficha de arriba es la publicada con la 2.3)
 
-No hay ninguna función de la ficha actual que haya desaparecido. Faltan las nuevas (denunciar y bloquear, certificados verificados, gráficas por vivienda). Los pagos con retención no se mencionan: están apagados. Cambios, bloque a bloque de la descripción completa:
+No hay ninguna función de la ficha actual que haya desaparecido. Faltan las nuevas (denunciar y bloquear, gráficas por vivienda). Los pagos con retención y los certificados no se mencionan: se publican apagados (interruptores de Remote Config) y no deben anunciarse hasta activarlos. Cambios, bloque a bloque de la descripción completa:
 
 **1. Sustituir «📊 HISTORIAL Y GRÁFICAS» por:**
 
@@ -123,15 +123,15 @@ Solo puede valorar quien ha hablado de verdad con el profesional. Puedes denunci
 
 ```
 👷 PARA PROFESIONALES
-Crea tu perfil, recibe clientes y consulta tus estadísticas: visitas, contactos y tu posición en el directorio de tu ciudad. Sube tus certificados: tras la revisión de ZeroHaus aparecerá en tu perfil un distintivo con el tipo, la entidad y la caducidad. Con los planes Verificado o Destacado ganas visibilidad y confianza.
+Crea tu perfil, recibe clientes y consulta tus estadísticas: visitas, contactos y tu posición en el directorio de tu ciudad. Con los planes Verificado o Destacado ganas visibilidad y confianza.
 ```
 
 **4. En «🔒 PRIVACIDAD Y SEGURIDAD», añadir una línea:**
 
 ```
-  ▸ Denuncia y bloqueo de usuarios; los certificados se borran tras su revisión
+  ▸ Denuncia y bloqueo de usuarios
 ```
 
 **5. Nombre del archivo y título:** cambiar «ZeroHaus 2.3» por «ZeroHaus 2.4» al publicar. La descripción breve, la categoría y las etiquetas siguen igual.
 
-**6. Capturas y gráfico de funciones:** añadir una captura del botón de denunciar/bloquear y otra del distintivo de certificado en un perfil, y sustituir la de gráficas por la del selector de vivienda (se hacen con la build final, en el móvil).
+**6. Capturas y gráfico de funciones:** añadir una captura del botón de denunciar/bloquear (sin la del distintivo de certificado: no se anuncia hasta activarlos) y sustituir la de gráficas por la del selector de vivienda (se hacen con la build final, en el móvil).

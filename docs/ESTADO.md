@@ -41,6 +41,8 @@
   - las reglas de Firestore y Storage;
   - el hosting, solo con la página nueva `/stripe/retorno` (responde 200).
 
+  Los certificados se publican **apagados**, tras el interruptor `certificados_habilitados` de Remote Config (`false` por defecto), igual que los pagos con `pagos_habilitados`. La ficha y las notas de Play no los anuncian.
+
   El OCR propone y siempre decide el administrador. El perfil público solo muestra el tipo, la entidad y la caducidad. El archivo se borra al decidir.
 
   Gemini: en `europe-west1` no hay ningún modelo. Los certificados usan solo `eu` y `europe-west3`; las facturas y los consejos prueban primero esas dos y después `global`.
@@ -48,9 +50,9 @@
   Los borradores legales de los pagos y los certificados están en `docs/legal-borrador/`, sin publicar, con 11 `[PENDIENTE]`.
 
 - Limpieza (2026-12-09): quitados los worktrees `%TEMP%\wt-observabilidad`, `%TEMP%\wt-endurecer-app`, `%TEMP%\wt-deploy` y los tres `.claude/worktrees/agent-*`. Ninguno tenía trabajo sin guardar y sus ramas se conservan.
-- Páginas legales: el PR #43 de octubre no llegó a fusionarse, así que `main` (y las páginas publicadas desde el 2026-11-17) tenían `soporte@zerohaus.es`, que no existe, y no nombraban al responsable. Corregido en #68 (fusionado); el #43 está cerrado. **Falta desplegar el hosting.**
+- Páginas legales: el PR #43 de octubre no llegó a fusionarse, así que `main` (y las páginas publicadas desde el 2026-11-17) tenían `soporte@zerohaus.es`, que no existe, y no nombraban al responsable. Corregido en #68 (fusionado); el #43 está cerrado. **Falta desplegar el hosting: es el primer paso pendiente.**
 - Bloque H preparado en `release/2.4.0` (versionCode 8):
-  - R8 sin `-keep` de paquetes enteros; la release compila y arranca en el emulador.
+  - R8 sin `-keep` de paquetes enteros; la release compila y arranca en el emulador sin sesión. Falta la prueba con sesión iniciada en un dispositivo.
   - CHANGELOG, notas de Play y propuesta de ficha.
   - `docs/publicacion.md`, la checklist con el estado de cada punto.
   - `docs/pasos-manuales.md`, la lista única de lo que tiene que hacer el usuario.
@@ -64,8 +66,9 @@ Lista completa y ordenada en `docs/pasos-manuales.md`.
      - Connect: `account.updated`.
   3. Sustituir los valores provisionales (`pendiente`) de los secretos con `firebase functions:secrets:set STRIPE_SECRET_KEY` (sk_test_…), `STRIPE_WEBHOOK_SECRET` y `STRIPE_WEBHOOK_SECRET_CONNECT` (whsec_… de cada endpoint).
   4. `STRIPE_PUBLISHABLE_KEY=pk_test_…` en `local.properties` (vacía para el AAB de Play).
-  5. Los 4 parámetros de pago en Remote Config, con los valores de `remoteconfig.template.json`. Mientras no existan, los pagos están apagados.
-- **Revisión legal** de `docs/legal-borrador/` (los 11 `[PENDIENTE]` de `LEEME.md`) antes de activar los pagos y los certificados en la app publicada.
+  5. Los 4 parámetros de pago y `certificados_habilitados` en Remote Config, con los valores de `remoteconfig.template.json`. Mientras no existan, los pagos y los certificados están apagados.
+- **Revisión legal** de `docs/legal-borrador/` (los 11 `[PENDIENTE]` de `LEEME.md`). La 2.4.0 se publica con los pagos y los certificados apagados; activarlos (Remote Config) exige antes esta revisión y desplegar las páginas revisadas.
+- **Datos legales, a confirmar:** responsable y email ya están (#68); confirmar si la LSSI (art. 10) exige además NIF y domicilio.
 - **Prueba de Gemini en la UE:** pedir unos consejos de IA en la app, para comprobar en los logs que responde `eu` o `europe-west3` y no `global`.
 - **Decisiones legales:**
   - Plazo de conservación de los pagos cerrados, que se guardan seudonimizados (§4 del plan).
@@ -83,7 +86,7 @@ Lista completa y ordenada en `docs/pasos-manuales.md`.
 
    Después, una prueba con una tarjeta de prueba.
 3. Publicar la 2.4.0:
-   1. El usuario genera y firma el AAB (versionCode 8).
-   2. Prueba en un dispositivo con sesión iniciada: modelos de Firestore con R8, denunciar y bloquear, pagos, certificados y gráficas por vivienda.
+   1. El usuario genera y firma el AAB (versionCode 8), porque tiene la clave de firma.
+   2. Prueba en un dispositivo con sesión iniciada: leer y escribir cada modelo de Firestore con R8 (chat, informe e historial, reseña, notificaciones, ajustes, suscripción, perfil de profesional y vivienda), denunciar y bloquear y gráficas por vivienda; pagos y certificados solo con su interruptor en `true` durante la prueba.
    3. Subida a prueba interna o cerrada.
    4. Tras publicar, App Check (B4).
