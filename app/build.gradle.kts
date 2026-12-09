@@ -104,6 +104,17 @@ kotlin {
     }
 }
 
+// Claude Code crea sus worktrees en `.claude/worktrees` dentro de la carpeta
+// desde la que se abre. Si se abrió desde app/src/main/java/…, cada worktree
+// es una copia entera de la app dentro del código fuente y la compilación
+// falla en local con «Redeclaration» (en el CI no pasa: no existen).
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+    exclude("**/.claude/**")
+}
+tasks.withType<JavaCompile>().configureEach {
+    exclude("**/.claude/**")
+}
+
 dependencies {
 
     // Firebase
