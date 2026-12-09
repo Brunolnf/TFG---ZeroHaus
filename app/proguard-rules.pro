@@ -9,34 +9,50 @@
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
 
-# ── Modelos de Firestore: reflexión vía getters/setters ─────────────────
-# Firestore usa toObject<T>() / DocumentSnapshot.toObject(T::class.java) que
-# llama a getters por nombre. R8 los renombraría → null en todos los campos.
--keep class com.example.zerohaus.Modelos.** { *; }
--keepclassmembers class com.example.zerohaus.Modelos.** { *; }
+# ── Modelos que Firestore (de)serializa por reflexión ───────────────────
+# Solo las clases que se leen con toObject() o se escriben con set(objeto);
+# las que se escriben como mapas (mapOf) no necesitan nada. De cada una se
+# conservan por nombre: constructor sin argumentos, campos (los data class
+# de Kotlin los guardan privados, y Firestore los lee y escribe), getters/
+# setters y, con -keepattributes, las anotaciones @Exclude/@PropertyName/
+# @IgnoreExtraProperties y las firmas genéricas (List<String>, Map<String,Int>).
+# La clase en sí puede seguir ofuscándose: Firestore no usa su nombre.
+# Si se añade un modelo nuevo que se lea con toObject() o se guarde con
+# set(objeto), hay que añadirlo aquí.
+-keepattributes Signature,*Annotation*,InnerClasses,EnclosingMethod
+# Sin un keep de la clase (aunque sea ofuscable) R8 quita las anotaciones de la
+# propia clase: Tecnico lleva @IgnoreExtraProperties. Si otro modelo lleva
+# anotaciones de clase, hay que añadirlo aquí.
+-keep,allowobfuscation class com.example.zerohaus.Modelos.Tecnico
+-keepclassmembers class com.example.zerohaus.Modelos.Usuario,
+                        com.example.zerohaus.Modelos.Tecnico,
+                        com.example.zerohaus.Modelos.Chat,
+                        com.example.zerohaus.Modelos.MensajeChat,
+                        com.example.zerohaus.Modelos.InformeEnergetico,
+                        com.example.zerohaus.Modelos.Recomendacion,
+                        com.example.zerohaus.Modelos.Vivienda,
+                        com.example.zerohaus.Modelos.Resena,
+                        com.example.zerohaus.Modelos.Suscripcion,
+                        com.example.zerohaus.Modelos.Notificacion,
+                        com.example.zerohaus.Modelos.AjustesUsuario {
+    <init>();
+    <fields>;
+    public *** get*();
+    public boolean is*();
+    public void set*(***);
+}
 
-# Anotaciones de Firestore (PropertyName, Exclude, IgnoreExtraProperties)
--keepattributes *Annotation*
--keep class com.google.firebase.firestore.** { *; }
+# Los SDK de Google (Firebase, Play Billing, Maps, Play Services) y Stripe
+# traen sus propias reglas de consumidor: no hace falta -keep de sus paquetes.
 -dontwarn com.google.firebase.firestore.**
 
-# ── Firebase Auth / FCM ──────────────────────────────────────────────────
--keep class com.google.firebase.auth.** { *; }
--keep class com.google.firebase.messaging.** { *; }
-
-# ── Firebase Functions: callable wrappers ────────────────────────────────
--keep class com.google.firebase.functions.** { *; }
-
-# ── Google Play Billing (suscripciones de profesionales) ─────────────────
--keep class com.android.billingclient.** { *; }
+# ── Google Play Billing ──────────────────────────────────────────────────
 -dontwarn com.android.billingclient.**
 
 # ── Coil: usa kotlin reflection en algunos módulos ───────────────────────
 -dontwarn coil.**
 
 # ── Google Maps Compose ──────────────────────────────────────────────────
--keep class com.google.android.gms.maps.** { *; }
--keep class com.google.android.gms.common.** { *; }
 -dontwarn com.google.android.gms.**
 
 # ── Coroutines: evita warnings de DebugProbesKt ──────────────────────────
@@ -52,7 +68,7 @@
 -keepclassmembers class **$WhenMappings { <fields>; }
 -keepclassmembers class kotlinx.** { volatile <fields>; }
 
-# ── Enums: serialización Firestore ───────────────────────────────────────
+# ── Enums: values()/valueOf() ──────────────────────────────────────────
 -keepclassmembers,allowoptimization enum * {
     public static **[] values();
     public static ** valueOf(java.lang.String);
