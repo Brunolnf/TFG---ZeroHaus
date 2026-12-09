@@ -40,7 +40,8 @@ import com.example.zerohaus.Util.NotificacionesLocales
 private const val URL_PRIVACIDAD = "https://zerohaus-2a865.web.app/privacidad"
 private const val URL_TERMINOS = "https://zerohaus-2a865.web.app/terminos"
 private const val URL_DATOS = "https://zerohaus-2a865.web.app/datos"
-private const val EMAIL_SOPORTE = "soporte@zerohaus.es"
+// El mismo email que las páginas legales (soporte@zerohaus.es no existe).
+private const val EMAIL_SOPORTE = "brulinf9@gmail.com"
 private const val PLAY_ID = "es.zerohaus.app"
 
 /**

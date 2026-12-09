@@ -4,6 +4,9 @@ Todos los cambios relevantes de ZeroHaus. El formato sigue [Keep a Changelog](ht
 
 ## [Sin publicar]
 
+### Corregido
+- **Contacto y responsable**: las páginas legales y el botón «Contactar» escribían a `soporte@zerohaus.es`, que no existe, y no nombraban al responsable. Ahora son Bruno Linares y `brulinf9@gmail.com` (el cambio del PR #43 no había llegado a `main`).
+
 ## [2.3.0] — 2026-10-09 · versionCode 6
 
 ### Corregido (diagnóstico de octubre de 2026)
