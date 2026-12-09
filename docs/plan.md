@@ -76,7 +76,7 @@ B-11 confirmado: hoy solo el administrador puede bloquear (`AdminScreen.kt:282`)
 | T-D1 | CI | `firestore.rules`, `rules-tests/`, `functions/main.py` | `/denuncias` (solo crear, una por autor y objetivo) y `/bloqueos`; un bloqueado no puede escribir al otro; aviso al administrador | Bloque B |
 | T-D2 | IM | `UserInterface/ChatScreen.kt`, `PerfilTecnicoScreen.kt`, `AdminScreen.kt`, `i18n.py` | Botones de denunciar y bloquear en chat, perfil y reseña; lista en el panel de administrador | T-D1 |
 
-### Bloque E — Pago con retención (`feat/pagos-stripe`, PR #59 ✅ salvo T-E9 y despliegue)
+### Bloque E — Pago con retención (`feat/pagos-stripe`, PR #59 ✅, T-E9 en #66; falta desplegar)
 | ID | Ag. | Archivos | Hecho cuando | Dep. |
 |----|-----|----------|--------------|------|
 | T-E1 | CI | `functions/pagos.py` (nuevo), `functions/main.py`, `remoteconfig.template.json` | El servidor lee los 4 parámetros de Remote Config con caché y valores seguros si falla; test | Bloque A |
@@ -91,7 +91,7 @@ B-11 confirmado: hoy solo el administrador puede bloquear (`AdminScreen.kt:282`)
 
 Escenarios obligatorios (T-E2 a T-E5): pago → retención → liberación por confirmación; liberación automática al vencer el plazo; disputa → reembolso; cancelación antes de pagar; webhook duplicado; importe por encima del máximo rechazado.
 
-### Bloque F — Certificados con OCR (`feat/certificados-ocr`)
+### Bloque F — Certificados con OCR (`feat/certificados-ocr`, PR #66 ✅, desplegado)
 Motor: Gemini en Vertex, el mismo que ya lee facturas (sin API nueva ni paso manual B5). El OCR no aprueba solo: propone y decide el administrador.
 | ID | Ag. | Archivos | Hecho cuando | Dep. |
 |----|-----|----------|--------------|------|
