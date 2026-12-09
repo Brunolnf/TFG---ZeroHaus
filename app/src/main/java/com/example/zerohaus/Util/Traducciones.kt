@@ -868,6 +868,7 @@ private val espanol: AppCadenas by lazy { AppCadenas(mapOf(
     "certErrServicio" to "No se ha podido enviar el certificado. Inténtalo más tarde.",
     "certErrPermiso" to "No tienes permiso para subir este archivo. Cierra sesión, vuelve a entrar e inténtalo de nuevo.",
     "certErrCarga" to "No se han podido cargar tus certificados.",
+    "certErrDeshabilitados" to "Los certificados no están disponibles por ahora. Inténtalo más tarde.",
 )) }
 
 private val english: AppCadenas by lazy { AppCadenas(mapOf(
@@ -1697,6 +1698,7 @@ private val english: AppCadenas by lazy { AppCadenas(mapOf(
     "certErrServicio" to "The certificate couldn't be sent. Please try again later.",
     "certErrPermiso" to "You don't have permission to upload this file. Sign out, sign back in and try again.",
     "certErrCarga" to "Your certificates couldn't be loaded.",
+    "certErrDeshabilitados" to "Certificates are not available right now. Please try again later.",
 ), respaldo = espanol) }
 
 private val catala: AppCadenas by lazy { AppCadenas(mapOf(
@@ -2526,6 +2528,7 @@ private val catala: AppCadenas by lazy { AppCadenas(mapOf(
     "certErrServicio" to "No s'ha pogut enviar el certificat. Torna-ho a provar més tard.",
     "certErrPermiso" to "No tens permís per pujar aquest arxiu. Tanca la sessió, torna a entrar i prova-ho de nou.",
     "certErrCarga" to "No s'han pogut carregar els teus certificats.",
+    "certErrDeshabilitados" to "Els certificats no estan disponibles ara mateix. Torna-ho a provar més tard.",
 ), respaldo = espanol) }
 
 private val euskara: AppCadenas by lazy { AppCadenas(mapOf(
@@ -3355,6 +3358,7 @@ private val euskara: AppCadenas by lazy { AppCadenas(mapOf(
     "certErrServicio" to "Ezin izan da ziurtagiria bidali. Saiatu berriro geroago.",
     "certErrPermiso" to "Ez duzu fitxategi hau igotzeko baimenik. Itxi saioa, hasi berriro eta saiatu berriro.",
     "certErrCarga" to "Ezin izan dira zure ziurtagiriak kargatu.",
+    "certErrDeshabilitados" to "Ziurtagiriak ez daude erabilgarri orain. Saiatu berriro geroago.",
 ), respaldo = espanol) }
 
 private val galego: AppCadenas by lazy { AppCadenas(mapOf(
@@ -4184,6 +4188,7 @@ private val galego: AppCadenas by lazy { AppCadenas(mapOf(
     "certErrServicio" to "Non se puido enviar o certificado. Téntao máis tarde.",
     "certErrPermiso" to "Non tes permiso para subir este arquivo. Pecha a sesión, volve entrar e téntao de novo.",
     "certErrCarga" to "Non se puideron cargar os teus certificados.",
+    "certErrDeshabilitados" to "Os certificados non están dispoñibles agora. Téntao de novo máis tarde.",
 ), respaldo = espanol) }
 
 private val portugues: AppCadenas by lazy { AppCadenas(mapOf(
@@ -5013,6 +5018,7 @@ private val portugues: AppCadenas by lazy { AppCadenas(mapOf(
     "certErrServicio" to "Não foi possível enviar o certificado. Tente mais tarde.",
     "certErrPermiso" to "Não tem permissão para enviar este ficheiro. Termine a sessão, entre de novo e tente outra vez.",
     "certErrCarga" to "Não foi possível carregar os seus certificados.",
+    "certErrDeshabilitados" to "Os certificados não estão disponíveis de momento. Tenta novamente mais tarde.",
 ), respaldo = espanol) }
 
 private val francais: AppCadenas by lazy { AppCadenas(mapOf(
@@ -5842,6 +5848,7 @@ private val francais: AppCadenas by lazy { AppCadenas(mapOf(
     "certErrServicio" to "Le certificat n'a pas pu être envoyé. Réessayez plus tard.",
     "certErrPermiso" to "Vous n'avez pas l'autorisation d'envoyer ce fichier. Déconnectez-vous, reconnectez-vous et réessayez.",
     "certErrCarga" to "Vos certificats n'ont pas pu être chargés.",
+    "certErrDeshabilitados" to "Les certificats ne sont pas disponibles pour le moment. Réessayez plus tard.",
 ), respaldo = espanol) }
 
 private val deutsch: AppCadenas by lazy { AppCadenas(mapOf(
@@ -6671,6 +6678,7 @@ private val deutsch: AppCadenas by lazy { AppCadenas(mapOf(
     "certErrServicio" to "Das Zertifikat konnte nicht gesendet werden. Versuche es später erneut.",
     "certErrPermiso" to "Du hast keine Berechtigung, diese Datei hochzuladen. Melde dich ab, wieder an und versuche es erneut.",
     "certErrCarga" to "Deine Zertifikate konnten nicht geladen werden.",
+    "certErrDeshabilitados" to "Zertifikate sind derzeit nicht verfügbar. Bitte versuche es später erneut.",
 ), respaldo = espanol) }
 
 private val italiano: AppCadenas by lazy { AppCadenas(mapOf(
@@ -7500,6 +7508,7 @@ private val italiano: AppCadenas by lazy { AppCadenas(mapOf(
     "certErrServicio" to "Impossibile inviare il certificato. Riprova più tardi.",
     "certErrPermiso" to "Non hai il permesso di caricare questo file. Esci, accedi di nuovo e riprova.",
     "certErrCarga" to "Impossibile caricare i tuoi certificati.",
+    "certErrDeshabilitados" to "I certificati non sono disponibili al momento. Riprova più tardi.",
 ), respaldo = espanol) }
 
 private val arabe: AppCadenas by lazy { AppCadenas(mapOf(
@@ -8329,6 +8338,7 @@ private val arabe: AppCadenas by lazy { AppCadenas(mapOf(
     "certErrServicio" to "تعذّر إرسال الشهادة. حاول لاحقًا.",
     "certErrPermiso" to "ليس لديك إذن برفع هذا الملف. سجّل الخروج ثم الدخول وحاول مجددًا.",
     "certErrCarga" to "تعذّر تحميل شهاداتك.",
+    "certErrDeshabilitados" to "الشهادات غير متاحة حاليًا. حاول مرة أخرى لاحقًا.",
 ), respaldo = espanol) }
 
 private val chino: AppCadenas by lazy { AppCadenas(mapOf(
@@ -9158,6 +9168,7 @@ private val chino: AppCadenas by lazy { AppCadenas(mapOf(
     "certErrServicio" to "无法提交证书，请稍后再试。",
     "certErrPermiso" to "您没有上传此文件的权限。请退出登录后重新登录再试。",
     "certErrCarga" to "无法加载您的证书。",
+    "certErrDeshabilitados" to "证书功能暂时不可用，请稍后再试。",
 ), respaldo = espanol) }
 
 private val rumano: AppCadenas by lazy { AppCadenas(mapOf(
@@ -9987,6 +9998,7 @@ private val rumano: AppCadenas by lazy { AppCadenas(mapOf(
     "certErrServicio" to "Certificatul nu a putut fi trimis. Încearcă din nou mai târziu.",
     "certErrPermiso" to "Nu ai permisiunea de a încărca acest fișier. Deconectează-te, autentifică-te din nou și încearcă iar.",
     "certErrCarga" to "Certificatele tale nu au putut fi încărcate.",
+    "certErrDeshabilitados" to "Certificatele nu sunt disponibile momentan. Încearcă din nou mai târziu.",
 ), respaldo = espanol) }
 
 private val neerlandes: AppCadenas by lazy { AppCadenas(mapOf(
@@ -10816,6 +10828,7 @@ private val neerlandes: AppCadenas by lazy { AppCadenas(mapOf(
     "certErrServicio" to "Het certificaat kon niet worden verstuurd. Probeer het later opnieuw.",
     "certErrPermiso" to "Je hebt geen toestemming om dit bestand te uploaden. Log uit, log opnieuw in en probeer het nog eens.",
     "certErrCarga" to "Je certificaten konden niet worden geladen.",
+    "certErrDeshabilitados" to "Certificaten zijn op dit moment niet beschikbaar. Probeer het later opnieuw.",
 ), respaldo = espanol) }
 
 private val polaco: AppCadenas by lazy { AppCadenas(mapOf(
@@ -11645,4 +11658,5 @@ private val polaco: AppCadenas by lazy { AppCadenas(mapOf(
     "certErrServicio" to "Nie udało się wysłać certyfikatu. Spróbuj ponownie później.",
     "certErrPermiso" to "Nie masz uprawnień do przesłania tego pliku. Wyloguj się, zaloguj ponownie i spróbuj jeszcze raz.",
     "certErrCarga" to "Nie udało się wczytać Twoich certyfikatów.",
+    "certErrDeshabilitados" to "Certyfikaty są obecnie niedostępne. Spróbuj ponownie później.",
 ), respaldo = espanol) }

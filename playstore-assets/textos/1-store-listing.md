@@ -98,3 +98,40 @@ https://zerohaus-2a865.web.app/privacidad
 ```
 
 (Requiere desplegar Firebase Hosting: `firebase deploy --only hosting`.)
+
+---
+
+## PROPUESTA para la 2.4.0 (pendiente de tu OK; la ficha de arriba es la publicada con la 2.3)
+
+No hay ninguna función de la ficha actual que haya desaparecido. Faltan las nuevas (denunciar y bloquear, gráficas por vivienda). Los pagos con retención y los certificados no se mencionan: se publican apagados (interruptores de Remote Config) y no deben anunciarse hasta activarlos. Cambios, bloque a bloque de la descripción completa:
+
+**1. Sustituir «📊 HISTORIAL Y GRÁFICAS» por:**
+
+```
+📊 HISTORIAL Y GRÁFICAS POR VIVIENDA
+Guarda tus informes, compáralos y sigue la evolución del consumo de cada vivienda. Exporta cualquier informe en PDF.
+```
+
+**2. Sustituir «⭐ VALORACIONES REALES» por:**
+
+```
+⭐ VALORACIONES REALES Y UN ENTORNO SEGURO
+Solo puede valorar quien ha hablado de verdad con el profesional. Puedes denunciar o bloquear a cualquier usuario desde el chat o su perfil, y denunciar una reseña; el equipo de ZeroHaus revisa cada denuncia.
+```
+
+**3. Sustituir «👷 PARA PROFESIONALES» por:**
+
+```
+👷 PARA PROFESIONALES
+Crea tu perfil, recibe clientes y consulta tus estadísticas: visitas, contactos y tu posición en el directorio de tu ciudad. Con los planes Verificado o Destacado ganas visibilidad y confianza.
+```
+
+**4. En «🔒 PRIVACIDAD Y SEGURIDAD», añadir una línea:**
+
+```
+  ▸ Denuncia y bloqueo de usuarios
+```
+
+**5. Nombre del archivo y título:** cambiar «ZeroHaus 2.3» por «ZeroHaus 2.4» al publicar. La descripción breve, la categoría y las etiquetas siguen igual.
+
+**6. Capturas y gráfico de funciones:** añadir una captura del botón de denunciar/bloquear (sin la del distintivo de certificado: no se anuncia hasta activarlos) y sustituir la de gráficas por la del selector de vivienda (se hacen con la build final, en el móvil).

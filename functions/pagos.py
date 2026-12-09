@@ -167,8 +167,10 @@ class _ParametrosNoValidos(Exception):
     """La plantilla trae un parámetro de pago que no se puede aplicar."""
 
 
-def _valores_por_defecto(plantilla) -> dict:
-    """{nombre: texto} de los parámetros de pago, sueltos o en grupos.
+def _valores_por_defecto(plantilla, nombres=_NOMBRES_PARAMETROS) -> dict:
+    """{nombre: texto} de los parámetros de pago, sueltos o en grupos. `nombres`
+    permite a otros módulos (certificados) leer sus propios parámetros con la
+    misma lógica.
 
     Solo cuenta el valor por defecto: las condiciones (idioma, versión de la
     app…) dependen del móvil y el servidor no tiene ese contexto.
@@ -187,7 +189,7 @@ def _valores_por_defecto(plantilla) -> dict:
     for parametros in fuentes:
         if not isinstance(parametros, dict):
             raise _ParametrosNoValidos("parameters no es un objeto")
-        for nombre in _NOMBRES_PARAMETROS:
+        for nombre in nombres:
             if nombre not in parametros:
                 continue
             parametro = parametros[nombre]

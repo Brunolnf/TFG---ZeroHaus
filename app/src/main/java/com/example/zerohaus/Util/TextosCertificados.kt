@@ -30,6 +30,7 @@ fun AppCadenas.textoErrorCertificado(error: ErrorCertificado): String = when (er
     ErrorCertificado.SIN_CONEXION -> errorRed
     ErrorCertificado.SIN_PERMISO -> certErrPermiso
     ErrorCertificado.NO_DISPONIBLE -> certErrServicio
+    ErrorCertificado.DESHABILITADOS -> certErrDeshabilitados
 }
 
 /** «En revisión», «Aprobado» o «Rechazado: motivo». */

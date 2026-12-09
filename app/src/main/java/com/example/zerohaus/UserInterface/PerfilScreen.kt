@@ -32,6 +32,8 @@ import coil.request.ImageRequest
 import com.example.zerohaus.ViewModel.PerfilViewModel
 import com.example.zerohaus.Util.LocalCadenas
 import com.example.zerohaus.Util.TextosEnergia
+import com.example.zerohaus.Modelos.DisponibilidadCertificados
+import com.example.zerohaus.Repositorios.RepositorioCertificados
 import com.example.zerohaus.Modelos.Especialidades
 
 /**
@@ -240,7 +242,9 @@ fun PerfilScreen(
                         }
                     }
 
-                    SeccionCertificaciones()
+                    // Con certificados_habilitados apagado (Remote Config) no se ofrece enviar certificados
+                    val certificadosHabilitados = remember { RepositorioCertificados.certificadosHabilitados() }
+                    if (DisponibilidadCertificados.visibilidad(certificadosHabilitados).seccionPerfil) SeccionCertificaciones()
                 }
 
                 val esTecnico = estado.esProfesional

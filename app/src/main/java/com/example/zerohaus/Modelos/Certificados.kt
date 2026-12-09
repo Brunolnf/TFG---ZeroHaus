@@ -132,7 +132,7 @@ data class Certificado(
 /** Errores de subir o enviar un certificado; cada uno tiene su texto. */
 enum class ErrorCertificado {
     NO_ES_PROFESIONAL, ARCHIVO_NO_VALIDO, DEMASIADO_GRANDE, ILEGIBLE, CUPO_IA, LIMITE,
-    IA_NO_DISPONIBLE, CERT_EXISTENTE, SIN_CONEXION, SIN_PERMISO, NO_DISPONIBLE;
+    IA_NO_DISPONIBLE, CERT_EXISTENTE, SIN_CONEXION, SIN_PERMISO, NO_DISPONIBLE, DESHABILITADOS;
 
     /** Un error tras el cual el mismo archivo no se puede reenviar: el siguiente intento usa un certId nuevo. */
     val esDefinitivo: Boolean get() = this == ILEGIBLE || this == ARCHIVO_NO_VALIDO || this == NO_ES_PROFESIONAL || this == DEMASIADO_GRANDE
@@ -145,6 +145,28 @@ sealed interface ResultadoCertificado<out T> {
     data class Error(val error: ErrorCertificado) : ResultadoCertificado<Nothing>
 }
 
+/**
+ * Interruptor de los certificados: `certificados_habilitados` en Remote Config
+ * (apagado por defecto; el servidor aplica el suyo). Solo afecta a enviar: los
+ * distintivos ya aprobados del perfil público son datos verificados y se
+ * siguen viendo, y el administrador decide siempre.
+ */
+object DisponibilidadCertificados {
+    const val PARAMETRO = "certificados_habilitados"
+
+    /**
+     * Qué se enseña. [seccionPerfil]: la sección «Certificaciones» del perfil del
+     * profesional (la de enviar). [distintivosPublicos] y [pestanaAdmin] van
+     * siempre: los distintivos aprobados son datos verificados y el panel de
+     * administrador tiene que poder decidir lo que ya esté pendiente.
+     */
+    data class Visibilidad(val seccionPerfil: Boolean, val distintivosPublicos: Boolean, val pestanaAdmin: Boolean)
+
+    fun visibilidad(habilitados: Boolean) = Visibilidad(
+        seccionPerfil = habilitados, distintivosPublicos = true, pestanaAdmin = true
+    )
+}
+
 object ErroresCertificado {
     /** `details.motivo` de `certificados_enviar` → error. */
     val MOTIVOS: Map<String, ErrorCertificado> = mapOf(
@@ -154,7 +176,8 @@ object ErroresCertificado {
         "cupo_ia" to ErrorCertificado.CUPO_IA,
         "limite" to ErrorCertificado.LIMITE,
         "ia_no_disponible" to ErrorCertificado.IA_NO_DISPONIBLE,
-        "cert_existente" to ErrorCertificado.CERT_EXISTENTE
+        "cert_existente" to ErrorCertificado.CERT_EXISTENTE,
+        "certificados_deshabilitados" to ErrorCertificado.DESHABILITADOS
     )
 
     fun motivo(detalles: Any?): String? = (detalles as? Map<*, *>)?.get("motivo") as? String
