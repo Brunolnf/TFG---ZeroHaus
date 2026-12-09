@@ -117,7 +117,7 @@ Revisión de ChatGPT del 2026-11-19 sobre `fc58110`, verificada contra `400d441`
 | T-I4 | IM | `RepositorioChat.kt`, `InformeViewModel.kt`, `FirestoreExt.kt`, `RepositorioInformes.kt` | (5) Mensaje, último mensaje y no leídos en un mismo lote. (7) Las respuestas de IA se aplican solo si siguen siendo del informe y del idioma abiertos. (8) Distinguir «sin informes», «datos guardados» y «no se ha podido cargar». (9) Último informe con `orderBy` y `limit(1)` | — |
 Prueba final: dos viviendas, con dos informes del piso y uno del chalet. El piso muestra su evolución; el chalet, solo su consumo. Un reintento del preestudio deja una sola vivienda y un solo informe nuevo.
 
-### Bloque H — Publicación (`release/2.4.0`), F4
+### Bloque H — Publicación (`release/2.4.0`), F4 — T-H0, T-H1 y T-H2 hechos; falta el AAB y la prueba en dispositivo
 | ID | Ag. | Archivos | Hecho cuando | Dep. |
 |----|-----|----------|--------------|------|
 | T-H0 | IM | `app/proguard-rules.pro` | B-10: sin `-keep` de paquetes enteros. Va aquí porque solo se puede dar por bueno con la build release probada en un dispositivo | todos |

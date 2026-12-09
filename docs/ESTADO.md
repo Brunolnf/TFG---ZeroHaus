@@ -47,7 +47,16 @@
 
   Los borradores legales de los pagos y los certificados están en `docs/legal-borrador/`, sin publicar, con 11 `[PENDIENTE]`.
 
+- Limpieza (2026-12-09): quitados los worktrees `%TEMP%\wt-observabilidad`, `%TEMP%\wt-endurecer-app`, `%TEMP%\wt-deploy` y los tres `.claude/worktrees/agent-*`. Ninguno tenía trabajo sin guardar y sus ramas se conservan.
+- Páginas legales: el PR #43 de octubre no llegó a fusionarse, así que `main` (y las páginas publicadas desde el 2026-11-17) tenían `soporte@zerohaus.es`, que no existe, y no nombraban al responsable. Corregido en #68 (fusionado); el #43 está cerrado. **Falta desplegar el hosting.**
+- Bloque H preparado en `release/2.4.0` (versionCode 8):
+  - R8 sin `-keep` de paquetes enteros; la release compila y arranca en el emulador.
+  - CHANGELOG, notas de Play y propuesta de ficha.
+  - `docs/publicacion.md`, la checklist con el estado de cada punto.
+  - `docs/pasos-manuales.md`, la lista única de lo que tiene que hacer el usuario.
+
 ## Pendiente del usuario
+Lista completa y ordenada en `docs/pasos-manuales.md`.
 - **Stripe (para desplegar el bloque E):**
   1. Cuenta en modo test con Connect activado.
   2. Dos endpoints de webhook que apunten a `https://europe-west1-zerohaus-2a865.cloudfunctions.net/stripe_webhook`, con la API `2026-10-28.endive`:
@@ -66,16 +75,15 @@
 - Decisión A5 (revisor del código de Opus). Se usa Sonnet en esfuerzo alto.
 
 ## Siguiente paso
-1. Cuando estén los secretos de Stripe, desplegar en este orden:
+1. Desplegar el hosting con las páginas legales corregidas (`firebase deploy --only hosting` desde `C:\Users\bruli\zerohaus-deploy`). Pendiente del permiso del usuario.
+2. Cuando estén los secretos de Stripe, desplegar los pagos:
    1. Índices.
    2. Reglas.
    3. Functions de pagos.
 
-   Después, una prueba manual con una tarjeta de prueba. Las functions de borrado ya están desplegadas.
-2. Bloque H (publicación, versión 2.4.0). T-C4 y los bloques D, E, F e I llegan a los usuarios con esa versión. Antes, hay que probar en un dispositivo:
-   - Denunciar, bloquear y el panel de denuncias.
-   - Los pagos.
-   - Los certificados: subir, revisar y el distintivo.
-   - Las gráficas con dos viviendas: dos informes del piso y uno del chalet.
-3. Despliegues: desde el worktree `C:\Users\bruli\zerohaus-deploy`, creado el 2026-12-09 con su venv (Python 3.11). Se puede borrar `%TEMP%\wt-deploy`: la limpieza de temporales de Windows le borró archivos dos veces.
-4. Worktrees que se pueden borrar: `%TEMP%\wt-observabilidad`, `%TEMP%\wt-endurecer-app`, `%TEMP%\wt-deploy` y `.claude/worktrees/agent-*` del checkout principal.
+   Después, una prueba con una tarjeta de prueba.
+3. Publicar la 2.4.0:
+   1. El usuario genera y firma el AAB (versionCode 8).
+   2. Prueba en un dispositivo con sesión iniciada: modelos de Firestore con R8, denunciar y bloquear, pagos, certificados y gráficas por vivienda.
+   3. Subida a prueba interna o cerrada.
+   4. Tras publicar, App Check (B4).
