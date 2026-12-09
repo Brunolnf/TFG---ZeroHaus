@@ -51,6 +51,8 @@ node_modules/
 *.bak
 .claude/*
 !.claude/agents/
+# Worktrees de Claude creados al abrirlo desde una subcarpeta del código
+app/**/.claude/
 claude.exe
 # Ficha de Google Play: se versiona todo salvo credenciales de la cuenta de
 # prueba, datos de contacto personales y la política de privacidad antigua
