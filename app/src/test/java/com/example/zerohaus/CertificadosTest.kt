@@ -4,6 +4,7 @@ import com.example.zerohaus.Modelos.ArchivoCertificado
 import com.example.zerohaus.Modelos.Certificacion
 import com.example.zerohaus.Modelos.Certificado
 import com.example.zerohaus.Modelos.DecisionCertificado
+import com.example.zerohaus.Modelos.DisponibilidadCertificados
 import com.example.zerohaus.Modelos.ErrorCertificado
 import com.example.zerohaus.Modelos.ErroresDecisionCertificado
 import com.example.zerohaus.Modelos.ErroresCertificado
@@ -82,11 +83,53 @@ class CertificadosTest {
             "cupo_ia" to ErrorCertificado.CUPO_IA,
             "limite" to ErrorCertificado.LIMITE,
             "ia_no_disponible" to ErrorCertificado.IA_NO_DISPONIBLE,
-            "cert_existente" to ErrorCertificado.CERT_EXISTENTE
+            "cert_existente" to ErrorCertificado.CERT_EXISTENTE,
+            "certificados_deshabilitados" to ErrorCertificado.DESHABILITADOS
         )
         esperado.forEach { (motivo, error) ->
             assertEquals(motivo, error, ErroresCertificado.clasificar(false, "FAILED_PRECONDITION", mapOf("motivo" to motivo)))
         }
+    }
+
+    @Test fun losMotivosDelServidorSeCubrenTodos() {
+        val py = listOf(java.io.File("../functions/certificados.py"), java.io.File("functions/certificados.py")).firstOrNull { it.isFile }?.readText()
+        org.junit.Assume.assumeTrue("No se encuentra functions/certificados.py", py != null)
+        // Los de enviar (los de decidir los clasifica ErroresDecisionCertificado)
+        val enviar = py!!.substringAfter("# certificados_enviar").substringBefore("# certificados_decidir")
+        val delServidor = Regex("""^\s+"([a-z_]+)": \(_F\.""", RegexOption.MULTILINE).findAll(enviar).map { it.groupValues[1] }.toSet()
+        org.junit.Assume.assumeTrue(delServidor.isNotEmpty())
+        val sinClasificar = delServidor - ErroresCertificado.MOTIVOS.keys - setOf("cuenta_en_borrado")
+        assertEquals("Motivos de certificados_enviar sin clasificar en la app", emptySet<String>(), sinClasificar)
+    }
+
+    // ---- Interruptor certificados_habilitados ----
+
+    @Test fun apagadoSoloSeOcultaLaSeccionDelPerfil() {
+        val apagado = DisponibilidadCertificados.visibilidad(false)
+        assertFalse(apagado.seccionPerfil)
+        // Datos verificados y decisiones pendientes: siempre
+        assertTrue(apagado.distintivosPublicos)
+        assertTrue(apagado.pestanaAdmin)
+    }
+
+    @Test fun encendidoSeVeTodo() {
+        val encendido = DisponibilidadCertificados.visibilidad(true)
+        assertTrue(encendido.seccionPerfil && encendido.distintivosPublicos && encendido.pestanaAdmin)
+    }
+
+    @Test fun elParametroSeLlamaComoEnRemoteConfig() {
+        assertEquals("certificados_habilitados", DisponibilidadCertificados.PARAMETRO)
+        val plantilla = listOf(java.io.File("../remoteconfig.template.json"), java.io.File("remoteconfig.template.json")).firstOrNull { it.isFile }?.readText()
+        org.junit.Assume.assumeTrue("No se encuentra remoteconfig.template.json", plantilla != null)
+        assertTrue(plantilla!!.contains("\"${DisponibilidadCertificados.PARAMETRO}\""))
+    }
+
+    @Test fun losDistintivosAprobadosVigentesSeSiguenMostrandoConLaSeccionOculta() {
+        val ahora = 1_000L
+        val vigente = Certificacion(certId = "a", tipo = "gas", entidad = "X", caducidad = null, verificadoEn = 1L)
+        val caducado = Certificacion(certId = "b", tipo = "gas", entidad = "X", caducidad = 500L, verificadoEn = 1L)
+        assertFalse(DisponibilidadCertificados.visibilidad(false).seccionPerfil)
+        assertEquals(listOf(vigente), PresentacionCertificado.visibles(listOf(vigente, caducado), ahora))
     }
 
     @Test fun redYCodigosSinMotivo() {

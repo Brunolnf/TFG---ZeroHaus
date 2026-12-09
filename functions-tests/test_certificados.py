@@ -31,6 +31,7 @@ PDF = b"%PDF-1.7\n" + b"x" * 100
 JPEG = b"\xff\xd8\xff\xe0" + b"x" * 100
 PNG = b"\x89PNG\r\n\x1a\n" + b"x" * 100
 _DELETE = main.firestore.DELETE_FIELD
+LEER_HABILITADOS = certificados.certificados_habilitados     # antes de que los tests lo sustituyan
 
 
 # ── Firestore en memoria, con transacciones que se repiten si hay conflicto ──
@@ -329,6 +330,8 @@ class _ConCertificados(unittest.TestCase):
             mock.patch.object(main.auth, "delete_user", self.delete_user),
             mock.patch.object(main, "_ahora_ms", lambda: self.reloj[0]),
             mock.patch.object(certificados, "_ahora_ms", lambda: self.reloj[0]),
+            # Certificados encendidos; InterruptorTest prueba el interruptor de verdad
+            mock.patch.object(certificados, "certificados_habilitados", lambda: True),
             mock.patch.dict(certificados._AYUDAS, llamar_gemini=self._gemini,
                             enviar_push=lambda *a: self.pushes.append(a)),
         ):
@@ -1125,6 +1128,144 @@ class PurgaCertificadosTest(_ConCertificados):
         self.assertTrue(main._ruta_limpiable("certificados/pro/c1.pdf"))
         for mala in ("certificados/", "certificados//", "certificados/../", "certificados"):
             self.assertFalse(main._ruta_limpiable(mala), mala)
+
+
+# ── Interruptor de Remote Config (certificados_habilitados) ──
+
+def plantilla_certificados(valor=None, grupo=False):
+    parametro = {} if valor is None else {"certificados_habilitados": {
+        "defaultValue": {"value": valor}, "valueType": "BOOLEAN"}}
+    if grupo:
+        return {"parameters": {}, "parameterGroups": {"g": {"parameters": parametro}}}
+    return {"parameters": parametro}
+
+
+class InterruptorTest(_ConCertificados):
+    """Con el interruptor de verdad (la base lo deja encendido), leyendo una plantilla simulada."""
+
+    def setUp(self):
+        super().setUp()
+        self.plantilla = plantilla_certificados("false")
+        self.lecturas = 0
+        self.rc = 1000.0
+        certificados.borrar_cache_habilitados()
+        self.addCleanup(certificados.borrar_cache_habilitados)
+
+    def leer(self, plantilla=None):
+        def descargar():
+            self.lecturas += 1
+            if isinstance(self.plantilla, Exception):
+                raise self.plantilla
+            return self.plantilla
+        return LEER_HABILITADOS(leer_plantilla=descargar if plantilla is None else (lambda: plantilla),
+                                reloj=lambda: self.rc)
+
+    def con_interruptor_real(self):
+        parche = mock.patch.object(certificados, "certificados_habilitados", self.leer)
+        parche.start()
+        self.addCleanup(parche.stop)
+
+    def test_apagado_enviar_responde_certificados_deshabilitados_sin_gastar_nada(self):
+        self.con_interruptor_real()
+        with self.assertRaises(main.https_fn.HttpsError) as error:
+            self.enviar()
+        self.assertEqual(error.exception.code, F.FAILED_PRECONDITION.value)
+        self.assertEqual(error.exception.details, {"motivo": "certificados_deshabilitados"})
+        self.assertEqual(self.gemini, [])
+        self.assertNotIn("certificados/c1", self.db.docs)
+        self.assertNotIn("limites_certificados/pro", self.db.docs)
+        self.assertNotIn("limites_ia/pro", self.db.docs)
+        # El archivo subido se queda: lo borrará limpiar_huerfanos
+        self.assertEqual(self.archivos(), ["certificados/pro/c1.pdf"])
+
+    def test_la_plantilla_de_remote_config_lo_trae_apagado(self):
+        import json
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "remoteconfig.template.json"),
+                  encoding="utf-8") as f:
+            parametro = json.load(f)["parameters"]["certificados_habilitados"]
+        self.assertEqual(parametro["defaultValue"], {"value": "false"})
+        self.assertEqual(parametro["valueType"], "BOOLEAN")
+        self.assertLess(len(parametro["description"]), 256)
+        self.assertFalse(certificados.habilitados_desde_plantilla({"parameters": {"certificados_habilitados": parametro}}))
+
+    def test_el_motivo_esta_en_los_codigos_de_error(self):
+        self.assertIn("certificados_deshabilitados", certificados.CODIGOS_ERROR)
+        self.assertNotIn("certificados_deshabilitados", certificados._BORRAN_ARCHIVO)
+
+    def test_encendido_enviar_funciona(self):
+        self.plantilla = plantilla_certificados("true")
+        self.con_interruptor_real()
+        self.assertEqual(self.enviar()["estado"], "pendiente")
+        self.assertEqual(self.db.docs["certificados/c1"]["estado"], "pendiente")
+
+    def test_encendido_en_un_grupo_tambien_vale(self):
+        self.assertTrue(self.leer(plantilla_certificados("true", grupo=True)))
+
+    def test_ausente_o_usar_el_de_la_app_es_apagado(self):
+        for plantilla in (plantilla_certificados(None),
+                          {"parameters": {"certificados_habilitados": {"defaultValue": {"useInAppDefault": True}}}},
+                          {"parameters": {"certificados_habilitados": {}}}):
+            with self.subTest(plantilla=plantilla):
+                certificados.borrar_cache_habilitados()
+                self.assertFalse(self.leer(plantilla))
+
+    def test_con_fallo_de_lectura_queda_apagado_y_reintenta_al_minuto(self):
+        self.plantilla = ConnectionError("sin red")
+        self.assertFalse(self.leer())
+        self.assertFalse(self.leer())
+        self.assertEqual(self.lecturas, 1)                  # la caché del fallo evita martillear la API
+        self.plantilla = plantilla_certificados("true")
+        self.rc += certificados.pagos.CACHE_PARAMETROS_FALLO_S + 1
+        self.assertTrue(self.leer())
+        self.assertEqual(self.lecturas, 2)
+
+    def test_un_valor_que_no_es_true_ni_false_es_apagado(self):
+        for valor in ("TRUE", "1", "sí", "", "verdadero"):
+            with self.subTest(valor=valor):
+                certificados.borrar_cache_habilitados()
+                self.plantilla = plantilla_certificados(valor)
+                self.assertFalse(self.leer())
+        certificados.borrar_cache_habilitados()
+        self.plantilla = {"parameters": {"certificados_habilitados": "true"}}   # forma rota
+        self.assertFalse(self.leer())
+
+    def test_cache_de_cinco_minutos(self):
+        self.plantilla = plantilla_certificados("true")
+        self.assertTrue(self.leer())
+        self.plantilla = plantilla_certificados("false")
+        self.rc += certificados.pagos.CACHE_PARAMETROS_S - 1
+        self.assertTrue(self.leer())
+        self.assertEqual(self.lecturas, 1)
+        self.rc += 2
+        self.assertFalse(self.leer())
+        self.assertEqual(self.lecturas, 2)
+
+    def test_sin_parche_lee_la_plantilla_con_la_misma_api_que_los_pagos(self):
+        with mock.patch.object(certificados.pagos, "_descargar_plantilla",
+                               return_value=plantilla_certificados("true")) as descarga:
+            self.assertTrue(LEER_HABILITADOS())
+        descarga.assert_called_once_with()
+
+    def test_decidir_funciona_con_los_certificados_apagados(self):
+        self.enviar()                    # enviado cuando estaban encendidos (setUp de la base)
+        self.plantilla = plantilla_certificados("false")
+        self.con_interruptor_real()
+        respuesta = self.decidir()
+        self.assertEqual(respuesta["estado"], "aprobado")
+        self.assertEqual(self.db.docs["certificados/c1"]["estado"], "aprobado")
+        self.assertEqual(self.lecturas, 0)         # decidir ni mira el interruptor
+
+    def test_la_tarea_diaria_y_la_purga_no_miran_el_interruptor(self):
+        self.enviar()
+        self.plantilla = plantilla_certificados("false")
+        self.con_interruptor_real()
+        self.reloj[0] += certificados.PENDIENTE_MS + 1000
+        self.assertEqual(certificados.rechazar_sin_revisar(self.db), 1)
+        self.assertEqual(self.db.docs["certificados/c1"]["estado"], "rechazado")
+        self.assertEqual(certificados.retirar_caducadas(self.db), 0)
+        self.reloj[0] += 2 * certificados.HUERFANO_MS
+        certificados.limpiar_huerfanos(self.db)
+        self.assertEqual(self.lecturas, 0)
 
 
 # ── Configuración ──

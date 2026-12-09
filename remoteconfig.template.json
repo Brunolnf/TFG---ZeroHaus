@@ -28,6 +28,13 @@
       "valueType": "STRING",
       "description": "Último día de obras con deducción IRPF por eficiencia energética (AAAA-MM-DD). Si se prorroga, cámbialo y la app la seguirá mostrando."
     },
+    "certificados_habilitados": {
+      "defaultValue": {
+        "value": "false"
+      },
+      "valueType": "BOOLEAN",
+      "description": "Interruptor de los certificados profesionales. Con false se oculta la sección Certificaciones del perfil y el servidor rechaza el envío. Los distintivos ya aprobados se siguen viendo y el administrador puede decidir siempre."
+    },
     "pagos_habilitados": {
       "defaultValue": {
         "value": "false"

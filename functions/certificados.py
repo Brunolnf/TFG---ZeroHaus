@@ -13,6 +13,10 @@ público) y, se apruebe o no, se borra el archivo y se quitan del documento el
 titular y el número, que ya no hacen falta.
 
   Callables  certificados_enviar (profesional) y certificados_decidir (administrador).
+  Interruptor  Remote Config `certificados_habilitados` (apagado por defecto):
+             con false, certificados_enviar responde certificados_deshabilitados.
+             Decidir, la tarea diaria y la purga funcionan siempre, para no dejar
+             documentos sin decidir.
   Diarias    retirar_caducadas (distintivos vencidos), rechazar_sin_revisar
              (pendientes de más de 60 días) y limpiar_huerfanos (archivos sin
              certificado pendiente): las llama revisar_suscripciones_diario en
@@ -26,6 +30,7 @@ main.py lo importa al final (como pagos.py) y le pasa con configurar() lo que
 comparten: sesión, administrador, cupo de IA, Gemini, Storage y avisos.
 """
 import re
+import threading
 import time
 import unicodedata
 from datetime import date, datetime, timedelta
@@ -35,6 +40,8 @@ from zoneinfo import ZoneInfo
 from firebase_admin import firestore
 from firebase_functions import https_fn, options
 from google.cloud.firestore_v1 import FieldFilter
+
+import pagos
 
 REGION = "europe-west1"            # la de main.py (lo comprueba un test)
 MAX_INSTANCIAS_IA = 3              # como leer_factura: cada llamada a Gemini cuesta dinero
@@ -106,6 +113,7 @@ _ERRORES = {
     "ia_no_disponible": (_F.UNAVAILABLE, "No se ha podido leer el certificado. Inténtalo más tarde."),
     "cert_existente": (_F.ALREADY_EXISTS, "Este certificado ya se ha enviado."),
     "cuenta_en_borrado": (_F.FAILED_PRECONDITION, "La cuenta se está borrando."),
+    "certificados_deshabilitados": (_F.FAILED_PRECONDITION, "Los certificados no están disponibles por ahora."),
     # certificados_decidir
     "decision_no_valida": (_F.INVALID_ARGUMENT, "Decisión no válida."),
     "datos_no_validos": (_F.INVALID_ARGUMENT, "Tipo, entidad, caducidad o motivo no válidos."),
@@ -210,6 +218,49 @@ def _ahora_ms() -> int:
 
 def _hoy_utc() -> str:
     return time.strftime("%Y%m%d", time.gmtime(_ahora_ms() / 1000))
+
+
+# ── Interruptor de Remote Config ──
+# Mismo mecanismo que los pagos (pagos.leer_parametros_pago): la plantilla de la
+# app por la API REST, valor por defecto, caché en memoria y apagado ante la duda.
+
+PARAMETRO_HABILITADOS = "certificados_habilitados"
+_cache_lock = threading.Lock()
+_cache = {"valor": None, "caduca": 0.0}
+
+
+def borrar_cache_habilitados() -> None:
+    """Olvida el valor guardado (tests, o forzar la relectura)."""
+    with _cache_lock:
+        _cache.update(valor=None, caduca=0.0)
+
+
+def habilitados_desde_plantilla(plantilla) -> bool:
+    """`certificados_habilitados` de una plantilla de Remote Config. Ausente o
+    «usar el de la app»: apagado. Solo «true» y «false» valen."""
+    valor = pagos._valores_por_defecto(plantilla, (PARAMETRO_HABILITADOS,)).get(PARAMETRO_HABILITADOS, "false")
+    if valor not in ("true", "false"):
+        raise pagos._ParametrosNoValidos(f"{PARAMETRO_HABILITADOS}={valor!r} no es true ni false")
+    return valor == "true"
+
+
+def certificados_habilitados(leer_plantilla=None, reloj=None) -> bool:
+    """Si se pueden enviar certificados, con la caché de 5 minutos de los pagos.
+    Si la lectura falla o el valor no es válido, False (y se reintenta en 1 min)."""
+    leer_plantilla = leer_plantilla or pagos._descargar_plantilla
+    reloj = reloj or time.monotonic
+    with _cache_lock:
+        ahora = reloj()
+        if _cache["valor"] is not None and ahora < _cache["caduca"]:
+            return _cache["valor"]
+        try:
+            valor = habilitados_desde_plantilla(leer_plantilla())
+            duracion = pagos.CACHE_PARAMETROS_S
+        except Exception as e:
+            print(f"[CERTIFICADOS] Remote Config no válido o no disponible, certificados apagados: {e}")
+            valor, duracion = False, pagos.CACHE_PARAMETROS_FALLO_S
+        _cache.update(valor=valor, caduca=ahora + duracion)
+        return valor
 
 
 # ── Datos leídos y comparación de nombres ──
@@ -501,6 +552,10 @@ def _crear(db, ref, uid: str, certificado: dict) -> None:
 
 
 def _enviar(db, uid: str, datos: dict) -> dict:
+    # Antes que nada, sin leer ni gastar: con el interruptor apagado el archivo
+    # subido se queda y lo borra limpiar_huerfanos a las 24 h
+    if not certificados_habilitados():
+        raise ErrorCertificado("certificados_deshabilitados")
     cert_id, ext = _pedido(datos)
     ref = db.collection("certificados").document(cert_id)
     # Primero, sin gastar nada: la app reintenta con el mismo certId si no le

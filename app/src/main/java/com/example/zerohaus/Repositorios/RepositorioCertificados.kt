@@ -15,6 +15,7 @@ import com.example.zerohaus.Modelos.RespuestaEnvio
 import com.example.zerohaus.Modelos.ServicioCertificados
 import com.example.zerohaus.Modelos.ArchivoCertificado
 import com.example.zerohaus.Modelos.Certificado
+import com.example.zerohaus.Modelos.DisponibilidadCertificados
 import com.example.zerohaus.Modelos.ErrorCertificado
 import com.example.zerohaus.Modelos.ErrorCertificadoException
 import com.example.zerohaus.Modelos.ErroresCertificado
@@ -26,11 +27,13 @@ import com.example.zerohaus.Util.esFalloDeRed
 import com.google.android.gms.tasks.Task
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.Firebase
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.functions.FirebaseFunctionsException
+import com.google.firebase.remoteconfig.remoteConfig
 import com.google.firebase.storage.FirebaseStorage
 import com.google.firebase.storage.StorageMetadata
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -51,6 +54,10 @@ class RepositorioCertificados : ServicioCertificados {
     private val functions = FirebaseFunctions.getInstance(REGION)
 
     companion object {
+        /** `certificados_habilitados` de Remote Config (como `pagos_habilitados`); sin descargar, false. */
+        fun certificadosHabilitados(): Boolean =
+            runCatching { Firebase.remoteConfig.getBoolean(DisponibilidadCertificados.PARAMETRO) }.getOrDefault(false)
+
         /** Los archivos de certificados descargados viven en una subcarpeta de la que ya expone file_paths.xml. */
         fun carpetaLocal(context: Context) = File(File(context.cacheDir, "compartidos"), "certificados")
 
