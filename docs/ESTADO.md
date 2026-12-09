@@ -1,4 +1,4 @@
-# Estado — 2026-12-03
+# Estado — 2026-12-09
 
 ## Hecho
 - F1 y F2 cerrados. Plan aprobado (`docs/plan.md`). Auditoría en `docs/auditoria.md` (solo local).
@@ -36,6 +36,16 @@
     - `mediaUrl` tiene que llevar el id del propio mensaje.
     - Los no leídos propios solo se quedan igual o vuelven a 0.
     - Los del otro solo suben de 1 en 1.
+- Bloque F (certificados con OCR) y T-E9 fusionados en #66 y desplegados el 2026-12-09. Se desplegaron:
+  - las functions `certificados_enviar` y `certificados_decidir` (nuevas), y las actualizadas `revisar_suscripciones_diario`, `eliminar_mi_cuenta`, `eliminar_usuario_completo`, `generar_sugerencias_ia` y `leer_factura`;
+  - las reglas de Firestore y Storage;
+  - el hosting, solo con la página nueva `/stripe/retorno` (responde 200).
+
+  El OCR propone y siempre decide el administrador. El perfil público solo muestra el tipo, la entidad y la caducidad. El archivo se borra al decidir.
+
+  Gemini: en `europe-west1` no hay ningún modelo. Los certificados usan solo `eu` y `europe-west3`; las facturas y los consejos prueban primero esas dos y después `global`.
+
+  Los borradores legales de los pagos y los certificados están en `docs/legal-borrador/`, sin publicar, con 11 `[PENDIENTE]`.
 
 ## Pendiente del usuario
 - **Stripe (para desplegar el bloque E):**
@@ -46,6 +56,8 @@
   3. Sustituir los valores provisionales (`pendiente`) de los secretos con `firebase functions:secrets:set STRIPE_SECRET_KEY` (sk_test_…), `STRIPE_WEBHOOK_SECRET` y `STRIPE_WEBHOOK_SECRET_CONNECT` (whsec_… de cada endpoint).
   4. `STRIPE_PUBLISHABLE_KEY=pk_test_…` en `local.properties` (vacía para el AAB de Play).
   5. Los 4 parámetros de pago en Remote Config, con los valores de `remoteconfig.template.json`. Mientras no existan, los pagos están apagados.
+- **Revisión legal** de `docs/legal-borrador/` (los 11 `[PENDIENTE]` de `LEEME.md`) antes de activar los pagos y los certificados en la app publicada.
+- **Prueba de Gemini en la UE:** pedir unos consejos de IA en la app, para comprobar en los logs que responde `eu` o `europe-west3` y no `global`.
 - **Decisiones legales:**
   - Plazo de conservación de los pagos cerrados, que se guardan seudonimizados (§4 del plan).
   - Si se le revierte la transferencia al profesional cuando hay un contracargo después de liberar.
@@ -57,14 +69,13 @@
 1. Cuando estén los secretos de Stripe, desplegar en este orden:
    1. Índices.
    2. Reglas.
-   3. Functions de pagos, más `eliminar_mi_cuenta`, `eliminar_usuario_completo` y `pagos_limpiar_stripe`.
+   3. Functions de pagos.
 
-   Después, una prueba manual con una tarjeta de prueba.
-2. Página `https://zerohaus-2a865.web.app/stripe/retorno`, que solo dice «vuelve a la app», y T-E9: borrador de las condiciones de pago y de Stripe como encargado del tratamiento, que necesita revisión legal.
-3. Bloque F (certificados) y después H (publicación). T-C4 y los bloques D, E e I llegan a los usuarios con la próxima versión de la app. Antes, hay que probar en un dispositivo:
+   Después, una prueba manual con una tarjeta de prueba. Las functions de borrado ya están desplegadas.
+2. Bloque H (publicación, versión 2.4.0). T-C4 y los bloques D, E, F e I llegan a los usuarios con esa versión. Antes, hay que probar en un dispositivo:
    - Denunciar, bloquear y el panel de denuncias.
    - Los pagos.
+   - Los certificados: subir, revisar y el distintivo.
    - Las gráficas con dos viviendas: dos informes del piso y uno del chalet.
-4. Worktrees que se pueden borrar: `%TEMP%\wt-observabilidad`, `%TEMP%\wt-endurecer-app` y `.claude/worktrees/agent-*` del checkout principal.
-
-   `%TEMP%\wt-deploy` se usa para desplegar. La limpieza de temporales de Windows le borró archivos y se restauró con `git restore .` y un venv nuevo (Python 3.11) el 2026-11-26. Mejor moverlo fuera de `%TEMP%`.
+3. Despliegues: desde el worktree `C:\Users\bruli\zerohaus-deploy`, creado el 2026-12-09 con su venv (Python 3.11). Se puede borrar `%TEMP%\wt-deploy`: la limpieza de temporales de Windows le borró archivos dos veces.
+4. Worktrees que se pueden borrar: `%TEMP%\wt-observabilidad`, `%TEMP%\wt-endurecer-app`, `%TEMP%\wt-deploy` y `.claude/worktrees/agent-*` del checkout principal.
