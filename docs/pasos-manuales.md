@@ -10,11 +10,11 @@ El orden es el del camino más corto a publicar la 2.4.0 (estado de cada punto d
 1. ☑ **Desplegar el hosting del #68** (hecho el 2026-12-09) (páginas legales con Bruno Linares y `brulinf9@gmail.com`, y la privacidad con la región de Gemini corregida). Lo despliega Claude; solo tienes que darle el permiso → [D](#d-despliegues-los-hace-claude-con-tu-permiso-expreso).
 2. ☐ **Datos legales, a confirmar:** responsable y email ya están; confirma si la LSSI (art. 10) exige además NIF y domicilio en tu caso → [G](#g-datos-legales-y-revisión-de-los-borradores).
 3. ☐ **Pruebas en el móvil** de lo nuevo con la build release que firmes tú → [K](#k-pruebas-en-el-móvil-antes-de-publicar).
-4. ☐ **Alertas de coste y de Crashlytics** → [B2](#b2--alertas-de-coste) y [B3](#b3--alertas-de-crashlytics).
+4. ☑ **Alertas de coste y de Crashlytics** (2026-12-10) → [B2](#b2--alertas-de-coste) y [B3](#b3--alertas-de-crashlytics).
 5. ☐ **Play Console:** estado de operador (DSA) y Seguridad de los datos → [J](#j-play-console-estado-de-operador-dsa-y-seguridad-de-los-datos).
-6. ☐ **Play Console:** suscripciones, notificaciones, testers de licencia, ficha, cuenta de prueba, clasificación y subida del AAB firmado por ti → [C](#c-play-console).
+6. ☐ **Play Console:** suscripciones, notificaciones, testers de licencia, ficha, cuenta de prueba, clasificación y subida del AAB firmado (ya generado el 2026-12-10: `app/build/outputs/bundle/release/app-release.aab` del checkout principal, versionCode 8) → [C](#c-play-console).
 7. ☐ **Revisión legal** de `docs/legal-borrador/` (11 `[PENDIENTE]`) y las decisiones legales → [G](#g-datos-legales-y-revisión-de-los-borradores). La 2.4.0 se publica con los pagos y los certificados apagados; activarlos (Remote Config) exige antes esta revisión y desplegar las páginas revisadas. Para publicar apagados puede ir después.
-8. ☐ **Stripe en modo test** (cuenta, 2 webhooks, 3 secretos, clave publicable y 4 parámetros de Remote Config) → [B1](#b1--stripe-en-modo-test). Hace falta para probar los pagos; no para publicar con los pagos apagados.
+8. ☐ **Stripe en modo test** (cuenta, 2 webhooks, 3 secretos y clave publicable; los parámetros de Remote Config ya existen, apagados) → [B1](#b1--stripe-en-modo-test). Hace falta para probar los pagos; no para publicar con los pagos apagados.
 9. ☐ **Decisión sobre el permiso `secretAccessor` de SMTP** → [H](#h-decisiones-técnicas-y-prueba-de-gemini).
 10. ☐ **Prueba de Gemini en la UE** → [H](#h-decisiones-técnicas-y-prueba-de-gemini).
 11. ☐ **App Check con Play Integrity**, solo después de publicar → [B4](#b4--app-check-con-play-integrity).
@@ -40,18 +40,18 @@ El orden es el del camino más corto a publicar la 2.4.0 (estado de cada punto d
   2. *Connect* («Eventos de cuentas conectadas»): `account.updated`.
 - **Secretos:** hoy `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` y `STRIPE_WEBHOOK_SECRET_CONNECT` valen el provisional `pendiente` (el CLI de Firebase exige que existan para desplegar cualquier function; el servidor rechaza todo lo que no empiece por `sk_test_`). Sustitúyelos con `firebase functions:secrets:set <NOMBRE>` (lo pide el terminal): `STRIPE_SECRET_KEY` = `sk_test_…`; `STRIPE_WEBHOOK_SECRET` = `whsec_…` del endpoint de plataforma; `STRIPE_WEBHOOK_SECRET_CONNECT` = `whsec_…` del endpoint de Connect.
 - **Clave publicable:** `STRIPE_PUBLISHABLE_KEY=pk_test_…` en `local.properties` del checkout principal. Para el AAB de Play va **vacía**.
-- **Remote Config:** crear los 4 parámetros de pago con los valores de `remoteconfig.template.json`: `pagos_habilitados` (`false`), `pago_comision_pct` (`10`), `pago_liberacion_dias` (`7`) y `pago_importe_max_eur` (`3000`). Mientras no existan, los pagos están apagados. Añade también `certificados_habilitados` (`false`), con el mismo criterio. Para la prueba, `pagos_habilitados` en `true` solo durante la prueba; en producción vuelve a `false`.
+- **Remote Config:** ☑ 2026-12-10, versión 13: `pagos_habilitados` (`false`), `pago_comision_pct` (`10`), `pago_liberacion_dias` (`7`), `pago_importe_max_eur` (`3000`) y `certificados_habilitados` (`false`). Para activar, cambiar el interruptor y publicar.
 - Comprobar: `firebase functions:secrets:get STRIPE_SECRET_KEY` lista una versión activa distinta de `pendiente`; los dos endpoints muestran «Activo».
 - Después Claude despliega índices → reglas → functions de pagos, y haces la prueba con la tarjeta `4242 4242 4242 4242` ([K](#k-pruebas-en-el-móvil-antes-de-publicar)).
 - Respóndeme: «hecho B1».
 
-### B2 · Alertas de coste
+### B2 · Alertas de coste ☑ 2026-12-10 (ya existía el presupuesto «ZeroHaus»: 5 €/mes, avisos al 50, 90 y 100 % a los administradores de facturación)
 (F3, bloque de observabilidad)
 - Cómo: console.cloud.google.com → proyecto `zerohaus-2a865` → **Facturación → Presupuestos y alertas → Crear presupuesto** → ámbito: este proyecto → importe mensual → umbrales 50 %, 90 % y 100 % → avisos por correo a los administradores de facturación.
 - Comprobar: el presupuesto aparece en la lista con sus tres umbrales.
 - Respóndeme: «hecho B2» y el importe elegido.
 
-### B3 · Alertas de Crashlytics
+### B3 · Alertas de Crashlytics ☑ 2026-12-10 (correo en problemas irrecuperables nuevos y ANR nuevos, activado por Claude; ya estaban regresiones, problemas frecuentes y alertas de velocidad)
 (F3)
 - Cómo: console.firebase.google.com → proyecto → ⚙ **Configuración del proyecto → Alertas** → Crashlytics → activar correo para *problemas fatales nuevos*, *regresiones* y *alertas de velocidad*.
 - Comprobar: los tres interruptores quedan activados.
