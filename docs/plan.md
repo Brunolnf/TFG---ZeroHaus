@@ -145,7 +145,7 @@ Prueba final: dos viviendas, con dos informes del piso y uno del chalet. El piso
 ## 5. Checklist de publicación en Play
 
 - [ ] AAB firmado con la clave de producción, versión nueva y `mapping.txt` subido a Crashlytics.
-- [ ] Nivel de API objetivo y compatibilidad con páginas de 16 KB dentro del requisito vigente.
+- [x] Nivel de API objetivo y compatibilidad con páginas de 16 KB dentro del requisito vigente (2026-12-10, `docs/publicacion.md`).
 - [ ] Ficha: textos, capturas, icono y gráfico de funciones al día.
 - [ ] Política de privacidad y página de borrado de cuenta accesibles por URL (devuelven 200).
 - [ ] Seguridad de los datos: Analytics, Crashlytics, Performance, ubicación aproximada, fotos y archivos, datos de pago (Stripe).
