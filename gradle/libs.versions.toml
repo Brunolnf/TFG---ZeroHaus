@@ -2,7 +2,7 @@
 # Las dependencias de la app están declaradas en app/build.gradle.kts.
 [versions]
 agp = "9.4.1"
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

@@ -119,7 +119,7 @@ dependencies {
 
     // Firebase
     // BOM 34: los módulos -ktx desaparecen (sus APIs Kotlin están en los principales)
-    implementation(platform("com.google.firebase:firebase-bom:35.1.0"))
+    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-firestore")
     implementation("com.google.firebase:firebase-storage")
@@ -134,19 +134,19 @@ dependencies {
 
     // Google Play Billing (suscripciones de profesionales). Play exige al
     // menos la v8 para publicar actualizaciones desde el 31/08/2026.
-    implementation("com.android.billingclient:billing-ktx:9.1.0")
+    implementation("com.android.billingclient:billing-ktx:9.2.1")
 
     // Stripe (pago con retención, bloque E): PaymentSheet. Versión fija; solo
     // modo test (ver STRIPE_PUBLISHABLE_KEY arriba).
-    implementation("com.stripe:stripe-android:23.25.1")
+    implementation("com.stripe:stripe-android:24.2.0")
 
     // Google Maps
-    implementation("com.google.maps.android:maps-compose:9.0.1")
+    implementation("com.google.maps.android:maps-compose:10.0.0")
     implementation("com.google.android.gms:play-services-maps:20.1.0")
     implementation("com.google.android.gms:play-services-location:21.4.0")
 
     // Compose
-    implementation(platform("androidx.compose:compose-bom:2026.09.00"))
+    implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
@@ -165,7 +165,7 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.13.0")
 
     // Core
-    implementation("androidx.core:core-ktx:1.19.1")
+    implementation("androidx.core:core-ktx:1.20.0")
     implementation("androidx.core:core-splashscreen:1.2.0")
 
     // Security — EncryptedSharedPreferences (AES-256)
@@ -185,7 +185,7 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
-    androidTestImplementation(platform("androidx.compose:compose-bom:2026.09.00"))
+    androidTestImplementation(platform("androidx.compose:compose-bom:2026.12.00"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
