@@ -13,6 +13,11 @@ updates:
     groups:
       android:
         patterns: ["*"]
+    # AGP: cada Android Studio admite hasta una versión concreta y con una más
+    # nueva no sincroniza. La minor/major se sube a mano, tras actualizar el IDE.
+    ignore:
+      - dependency-name: "com.android.application"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
 
   # Cloud Functions (Python). requirements.txt usa rangos ">=": solo se
   # propone un cambio si una versión nueva queda fuera del rango.
