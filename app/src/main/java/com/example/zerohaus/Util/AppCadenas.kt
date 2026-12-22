@@ -915,6 +915,10 @@ class AppCadenas internal constructor(
     val certErrPermiso: String get() = t("certErrPermiso")
     val certErrCarga: String get() = t("certErrCarga")
     val certErrDeshabilitados: String get() = t("certErrDeshabilitados")
+    val preVentaTitulo: String get() = t("preVentaTitulo")
+    val preVentaSinDatos: String get() = t("preVentaSinDatos")
+    val preVentaPrecioMedio: String get() = t("preVentaPrecioMedio")
+    val preVentaNota: String get() = t("preVentaNota")
 }
 
 val LocalCadenas = compositionLocalOf<AppCadenas> { error("LocalCadenas not provided") }

@@ -26,6 +26,7 @@ import com.example.zerohaus.ViewModel.PreestudioViewModel
 import com.example.zerohaus.Modelos.Vivienda
 import com.example.zerohaus.Repositorios.AlgoritmoEnergetico
 import com.example.zerohaus.Repositorios.ErrorFactura
+import com.example.zerohaus.Repositorios.ValorVivienda
 import com.example.zerohaus.Util.Formato
 import com.example.zerohaus.ViewModel.PreestudioEstado
 import java.io.File
@@ -236,6 +237,8 @@ fun PreestudioScreen(
                     }
                 }
 
+                TarjetaPrecioVenta(estado)
+
                 TarjetaFactura(estado, viewModel, borde)
 
                 // Error
@@ -282,6 +285,48 @@ fun PreestudioScreen(
         }
     }
 }
+
+/**
+ * Precio de venta orientativo según la superficie y la provincia. Solo informa:
+ * no se guarda ni es necesario para generar el informe.
+ */
+@Composable
+private fun TarjetaPrecioVenta(estado: PreestudioEstado) {
+    val c = LocalCadenas.current
+    val gris = MaterialTheme.colorScheme.onSurfaceVariant
+    val estimacion = remember(estado.superficie, estado.provincia) {
+        ValorVivienda.estimar(estado.superficie.toIntOrNull(), estado.provincia)
+    }
+    val superficieErronea = estado.superficie.isNotBlank() &&
+        estado.superficie.toIntOrNull()?.let { it in ValorVivienda.SUPERFICIE_VALIDA } != true
+
+    Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp)) {
+            CabeceraSeccion(Color(0xFFFCE7F3), Color(0xFFDB2777), Icons.Default.Sell, c.preVentaTitulo)
+            Spacer(Modifier.height(8.dp))
+            if (estimacion == null) {
+                Text(if (superficieErronea) c.errSuperficie else c.preVentaSinDatos, color = gris, fontSize = 12.sp)
+            } else {
+                val minimo = sinCortes(Formato.formatMonedaAlMillar(estimacion.minimo.toDouble()))
+                val maximo = sinCortes(Formato.formatMonedaAlMillar(estimacion.maximo.toDouble()))
+                // El rango va aislado de izquierda a derecha para que en árabe no se
+                // descoloquen las cifras; en pantallas estrechas parte tras el guion
+                Text("\u2066$minimo\u00A0– $maximo\u2069", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "${c.preVentaPrecioMedio} (${estado.provincia}): " +
+                        "\u2066${sinCortes(Formato.formatMoneda(estimacion.precioM2.toDouble(), 0))}/m²\u2069",
+                    fontSize = 13.sp
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(c.preVentaNota, color = gris, fontSize = 11.sp)
+            }
+        }
+    }
+}
+
+/** Para que un importe no se separe de su símbolo al saltar de línea. */
+private fun sinCortes(importe: String): String = importe.replace(' ', '\u00A0')
 
 /**
  * Factura de la luz opcional: foto con la cámara o foto/PDF de la galería.
