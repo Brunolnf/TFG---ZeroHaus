@@ -250,7 +250,7 @@ internal const val ALTO_TARJETA = 46f
 
 /** Distancia entre el inicio de dos tarjetas para que [n] quepan en [alto] puntos (sin solaparse). */
 internal fun pasoTarjetas(alto: Float, n: Int): Float =
-    if (n < 2) 56f else ((alto - ALTO_TARJETA - 0.5f) / (n - 1)).coerceIn(48f, 56f)
+    if (n < 2) 56f else ((alto - ALTO_TARJETA - 6f) / (n - 1)).coerceIn(48f, 56f)
 
 /** Corta [texto] con «…» para que no pase de [anchoMax] puntos con [paint]. */
 internal fun recortar(texto: String, paint: Paint, anchoMax: Float): String {
