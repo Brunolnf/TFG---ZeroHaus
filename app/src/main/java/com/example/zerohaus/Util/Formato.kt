@@ -70,6 +70,15 @@ object Formato {
         return "${numero(valor, decimales)} $simbolo"
     }
 
+    /**
+     * Importe orientativo redondeado al millar. Se redondea después de convertir,
+     * para que la cifra salga redonda en cualquier moneda.
+     */
+    fun formatMonedaAlMillar(eur: Double): String {
+        val millares = Math.round(convertirMoneda(eur) / 1000)
+        return "${numero(millares * 1000.0, 0)} ${simboloMoneda()}"
+    }
+
     fun formatMonedaAnual(eur: Double, decimales: Int = 2): String =
         "${formatMoneda(eur, decimales)}/${anio()}"
 

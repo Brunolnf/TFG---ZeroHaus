@@ -4,6 +4,9 @@ Todos los cambios relevantes de ZeroHaus. El formato sigue [Keep a Changelog](ht
 
 ## [Sin publicar]
 
+### Añadido
+- **Precio de venta estimado**: el preestudio muestra un rango orientativo según la superficie y el precio medio del m² de la provincia (Ministerio de Vivienda, 2.º trimestre de 2026). No es una tasación y no se guarda.
+
 ## [2.4.0] — (sin fecha) · versionCode 8
 
 El versionCode es el 8 y no el 7 porque en octubre se generó un AAB 2.3.1 con el 7 que puede estar subido a Play.

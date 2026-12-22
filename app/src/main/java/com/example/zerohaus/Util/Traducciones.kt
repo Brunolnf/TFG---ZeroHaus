@@ -869,6 +869,10 @@ private val espanol: AppCadenas by lazy { AppCadenas(mapOf(
     "certErrPermiso" to "No tienes permiso para subir este archivo. Cierra sesión, vuelve a entrar e inténtalo de nuevo.",
     "certErrCarga" to "No se han podido cargar tus certificados.",
     "certErrDeshabilitados" to "Los certificados no están disponibles por ahora. Inténtalo más tarde.",
+    "preVentaTitulo" to "Precio de venta estimado",
+    "preVentaSinDatos" to "Indica la superficie y la provincia para ver una estimación.",
+    "preVentaPrecioMedio" to "Valor medio en la provincia",
+    "preVentaNota" to "Orientativo, no es una tasación: usa el valor tasado medio de la vivienda libre en tu provincia (Ministerio de Vivienda, 2.º trimestre de 2026). El barrio, el estado y la planta pueden cambiarlo mucho.",
 )) }
 
 private val english: AppCadenas by lazy { AppCadenas(mapOf(
@@ -1699,6 +1703,10 @@ private val english: AppCadenas by lazy { AppCadenas(mapOf(
     "certErrPermiso" to "You don't have permission to upload this file. Sign out, sign back in and try again.",
     "certErrCarga" to "Your certificates couldn't be loaded.",
     "certErrDeshabilitados" to "Certificates are not available right now. Please try again later.",
+    "preVentaTitulo" to "Estimated sale price",
+    "preVentaSinDatos" to "Enter the floor area and province to see an estimate.",
+    "preVentaPrecioMedio" to "Average value in the province",
+    "preVentaNota" to "For guidance only, not a valuation: it uses the average appraised value of non-subsidised housing in your province (Spanish Ministry of Housing, Q2 2026). The neighbourhood, condition and floor can change it a lot.",
 ), respaldo = espanol) }
 
 private val catala: AppCadenas by lazy { AppCadenas(mapOf(
@@ -2529,6 +2537,10 @@ private val catala: AppCadenas by lazy { AppCadenas(mapOf(
     "certErrPermiso" to "No tens permís per pujar aquest arxiu. Tanca la sessió, torna a entrar i prova-ho de nou.",
     "certErrCarga" to "No s'han pogut carregar els teus certificats.",
     "certErrDeshabilitados" to "Els certificats no estan disponibles ara mateix. Torna-ho a provar més tard.",
+    "preVentaTitulo" to "Preu de venda estimat",
+    "preVentaSinDatos" to "Indica la superfície i la província per veure una estimació.",
+    "preVentaPrecioMedio" to "Valor mitjà a la província",
+    "preVentaNota" to "Orientatiu, no és una taxació: fa servir el valor taxat mitjà de l'habitatge lliure a la teva província (Ministeri d'Habitatge, 2n trimestre de 2026). El barri, l'estat i la planta el poden canviar molt.",
 ), respaldo = espanol) }
 
 private val euskara: AppCadenas by lazy { AppCadenas(mapOf(
@@ -3359,6 +3371,10 @@ private val euskara: AppCadenas by lazy { AppCadenas(mapOf(
     "certErrPermiso" to "Ez duzu fitxategi hau igotzeko baimenik. Itxi saioa, hasi berriro eta saiatu berriro.",
     "certErrCarga" to "Ezin izan dira zure ziurtagiriak kargatu.",
     "certErrDeshabilitados" to "Ziurtagiriak ez daude erabilgarri orain. Saiatu berriro geroago.",
+    "preVentaTitulo" to "Salmenta-prezio estimatua",
+    "preVentaSinDatos" to "Adierazi azalera eta probintzia estimazio bat ikusteko.",
+    "preVentaPrecioMedio" to "Probintziako batez besteko balioa",
+    "preVentaNota" to "Orientagarria da, ez da tasazio bat: zure probintziako etxebizitza librearen batez besteko tasazio-balioa erabiltzen du (Etxebizitza Ministerioa, 2026ko 2. hiruhilekoa). Auzoak, egoerak eta solairuak asko alda dezakete.",
 ), respaldo = espanol) }
 
 private val galego: AppCadenas by lazy { AppCadenas(mapOf(
@@ -4189,6 +4205,10 @@ private val galego: AppCadenas by lazy { AppCadenas(mapOf(
     "certErrPermiso" to "Non tes permiso para subir este arquivo. Pecha a sesión, volve entrar e téntao de novo.",
     "certErrCarga" to "Non se puideron cargar os teus certificados.",
     "certErrDeshabilitados" to "Os certificados non están dispoñibles agora. Téntao de novo máis tarde.",
+    "preVentaTitulo" to "Prezo de venda estimado",
+    "preVentaSinDatos" to "Indica a superficie e a provincia para ver unha estimación.",
+    "preVentaPrecioMedio" to "Valor medio na provincia",
+    "preVentaNota" to "Orientativo, non é unha taxación: usa o valor taxado medio da vivenda libre na túa provincia (Ministerio de Vivenda, 2.º trimestre de 2026). O barrio, o estado e o andar poden cambialo moito.",
 ), respaldo = espanol) }
 
 private val portugues: AppCadenas by lazy { AppCadenas(mapOf(
@@ -5019,6 +5039,10 @@ private val portugues: AppCadenas by lazy { AppCadenas(mapOf(
     "certErrPermiso" to "Não tem permissão para enviar este ficheiro. Termine a sessão, entre de novo e tente outra vez.",
     "certErrCarga" to "Não foi possível carregar os seus certificados.",
     "certErrDeshabilitados" to "Os certificados não estão disponíveis de momento. Tenta novamente mais tarde.",
+    "preVentaTitulo" to "Preço de venda estimado",
+    "preVentaSinDatos" to "Indique a área e a província para ver uma estimativa.",
+    "preVentaPrecioMedio" to "Valor médio na província",
+    "preVentaNota" to "Indicativo, não é uma avaliação: usa o valor médio de avaliação da habitação de mercado livre na sua província (Ministério da Habitação de Espanha, 2.º trimestre de 2026). O bairro, o estado e o andar podem alterá-lo muito.",
 ), respaldo = espanol) }
 
 private val francais: AppCadenas by lazy { AppCadenas(mapOf(
@@ -5849,6 +5873,10 @@ private val francais: AppCadenas by lazy { AppCadenas(mapOf(
     "certErrPermiso" to "Vous n'avez pas l'autorisation d'envoyer ce fichier. Déconnectez-vous, reconnectez-vous et réessayez.",
     "certErrCarga" to "Vos certificats n'ont pas pu être chargés.",
     "certErrDeshabilitados" to "Les certificats ne sont pas disponibles pour le moment. Réessayez plus tard.",
+    "preVentaTitulo" to "Prix de vente estimé",
+    "preVentaSinDatos" to "Indiquez la surface et la province pour voir une estimation.",
+    "preVentaPrecioMedio" to "Valeur moyenne dans la province",
+    "preVentaNota" to "Indicatif, ce n'est pas une expertise : il utilise la valeur d'expertise moyenne des logements du marché libre dans votre province (ministère espagnol du Logement, 2e trimestre 2026). Le quartier, l'état et l'étage peuvent le faire beaucoup varier.",
 ), respaldo = espanol) }
 
 private val deutsch: AppCadenas by lazy { AppCadenas(mapOf(
@@ -6679,6 +6707,10 @@ private val deutsch: AppCadenas by lazy { AppCadenas(mapOf(
     "certErrPermiso" to "Du hast keine Berechtigung, diese Datei hochzuladen. Melde dich ab, wieder an und versuche es erneut.",
     "certErrCarga" to "Deine Zertifikate konnten nicht geladen werden.",
     "certErrDeshabilitados" to "Zertifikate sind derzeit nicht verfügbar. Bitte versuche es später erneut.",
+    "preVentaTitulo" to "Geschätzter Verkaufspreis",
+    "preVentaSinDatos" to "Gib Wohnfläche und Provinz an, um eine Schätzung zu sehen.",
+    "preVentaPrecioMedio" to "Durchschnittswert in der Provinz",
+    "preVentaNota" to "Nur zur Orientierung, kein Wertgutachten: Grundlage ist der durchschnittliche Schätzwert frei finanzierter Wohnungen in deiner Provinz (spanisches Wohnungsministerium, 2. Quartal 2026). Viertel, Zustand und Stockwerk können ihn stark verändern.",
 ), respaldo = espanol) }
 
 private val italiano: AppCadenas by lazy { AppCadenas(mapOf(
@@ -7509,6 +7541,10 @@ private val italiano: AppCadenas by lazy { AppCadenas(mapOf(
     "certErrPermiso" to "Non hai il permesso di caricare questo file. Esci, accedi di nuovo e riprova.",
     "certErrCarga" to "Impossibile caricare i tuoi certificati.",
     "certErrDeshabilitados" to "I certificati non sono disponibili al momento. Riprova più tardi.",
+    "preVentaTitulo" to "Prezzo di vendita stimato",
+    "preVentaSinDatos" to "Indica la superficie e la provincia per vedere una stima.",
+    "preVentaPrecioMedio" to "Valore medio nella provincia",
+    "preVentaNota" to "Indicativo, non è una perizia: usa il valore medio di perizia delle abitazioni a mercato libero nella tua provincia (Ministero spagnolo dell'Edilizia abitativa, 2º trimestre 2026). Il quartiere, lo stato e il piano possono cambiarlo molto.",
 ), respaldo = espanol) }
 
 private val arabe: AppCadenas by lazy { AppCadenas(mapOf(
@@ -8339,6 +8375,10 @@ private val arabe: AppCadenas by lazy { AppCadenas(mapOf(
     "certErrPermiso" to "ليس لديك إذن برفع هذا الملف. سجّل الخروج ثم الدخول وحاول مجددًا.",
     "certErrCarga" to "تعذّر تحميل شهاداتك.",
     "certErrDeshabilitados" to "الشهادات غير متاحة حاليًا. حاول مرة أخرى لاحقًا.",
+    "preVentaTitulo" to "سعر البيع التقديري",
+    "preVentaSinDatos" to "أدخل المساحة والمقاطعة لعرض تقدير.",
+    "preVentaPrecioMedio" to "متوسط القيمة في المقاطعة",
+    "preVentaNota" to "تقدير استرشادي وليس تقييمًا عقاريًا: يعتمد على متوسط القيمة التقييمية للمساكن في السوق الحر بمقاطعتك (وزارة الإسكان الإسبانية، الربع الثاني من 2026). قد يغيّره الحي وحالة المسكن والطابق كثيرًا.",
 ), respaldo = espanol) }
 
 private val chino: AppCadenas by lazy { AppCadenas(mapOf(
@@ -9169,6 +9209,10 @@ private val chino: AppCadenas by lazy { AppCadenas(mapOf(
     "certErrPermiso" to "您没有上传此文件的权限。请退出登录后重新登录再试。",
     "certErrCarga" to "无法加载您的证书。",
     "certErrDeshabilitados" to "证书功能暂时不可用，请稍后再试。",
+    "preVentaTitulo" to "预估售价",
+    "preVentaSinDatos" to "填写面积和省份即可查看估价。",
+    "preVentaPrecioMedio" to "省内平均价值",
+    "preVentaNota" to "仅供参考，并非房产评估：按所在省份自由市场住房的平均评估价值计算（西班牙住房部，2026年第二季度）。街区、房屋状况和楼层可能使价格相差很大。",
 ), respaldo = espanol) }
 
 private val rumano: AppCadenas by lazy { AppCadenas(mapOf(
@@ -9999,6 +10043,10 @@ private val rumano: AppCadenas by lazy { AppCadenas(mapOf(
     "certErrPermiso" to "Nu ai permisiunea de a încărca acest fișier. Deconectează-te, autentifică-te din nou și încearcă iar.",
     "certErrCarga" to "Certificatele tale nu au putut fi încărcate.",
     "certErrDeshabilitados" to "Certificatele nu sunt disponibile momentan. Încearcă din nou mai târziu.",
+    "preVentaTitulo" to "Preț de vânzare estimat",
+    "preVentaSinDatos" to "Indică suprafața și provincia pentru a vedea o estimare.",
+    "preVentaPrecioMedio" to "Valoare medie în provincie",
+    "preVentaNota" to "Orientativ, nu este o evaluare: folosește valoarea medie de evaluare a locuințelor de pe piața liberă din provincia ta (Ministerul Locuinței din Spania, trimestrul 2 din 2026). Cartierul, starea și etajul îl pot schimba mult.",
 ), respaldo = espanol) }
 
 private val neerlandes: AppCadenas by lazy { AppCadenas(mapOf(
@@ -10829,6 +10877,10 @@ private val neerlandes: AppCadenas by lazy { AppCadenas(mapOf(
     "certErrPermiso" to "Je hebt geen toestemming om dit bestand te uploaden. Log uit, log opnieuw in en probeer het nog eens.",
     "certErrCarga" to "Je certificaten konden niet worden geladen.",
     "certErrDeshabilitados" to "Certificaten zijn op dit moment niet beschikbaar. Probeer het later opnieuw.",
+    "preVentaTitulo" to "Geschatte verkoopprijs",
+    "preVentaSinDatos" to "Vul de oppervlakte en provincie in om een schatting te zien.",
+    "preVentaPrecioMedio" to "Gemiddelde waarde in de provincie",
+    "preVentaNota" to "Alleen ter indicatie, geen taxatie: gebaseerd op de gemiddelde taxatiewaarde van woningen op de vrije markt in je provincie (Spaans ministerie van Huisvesting, 2e kwartaal 2026). De wijk, de staat en de verdieping kunnen veel uitmaken.",
 ), respaldo = espanol) }
 
 private val polaco: AppCadenas by lazy { AppCadenas(mapOf(
@@ -11659,4 +11711,8 @@ private val polaco: AppCadenas by lazy { AppCadenas(mapOf(
     "certErrPermiso" to "Nie masz uprawnień do przesłania tego pliku. Wyloguj się, zaloguj ponownie i spróbuj jeszcze raz.",
     "certErrCarga" to "Nie udało się wczytać Twoich certyfikatów.",
     "certErrDeshabilitados" to "Certyfikaty są obecnie niedostępne. Spróbuj ponownie później.",
+    "preVentaTitulo" to "Szacowana cena sprzedaży",
+    "preVentaSinDatos" to "Podaj powierzchnię i prowincję, aby zobaczyć szacunek.",
+    "preVentaPrecioMedio" to "Średnia wartość w prowincji",
+    "preVentaNota" to "Orientacyjnie, to nie jest wycena rzeczoznawcy: opiera się na średniej wartości szacunkowej mieszkań z wolnego rynku w Twojej prowincji (hiszpańskie Ministerstwo Mieszkalnictwa, II kwartał 2026). Dzielnica, stan i piętro mogą ją mocno zmienić.",
 ), respaldo = espanol) }
