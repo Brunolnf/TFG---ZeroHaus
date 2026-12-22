@@ -32,6 +32,7 @@ El versionCode es el 8 y no el 7 porque en octubre se generó un AAB 2.3.1 con e
 - **Revisión externa** (ChatGPT, verificada: 8 hallazgos confirmados y 1 plausible), cerrada en esta versión: lo descrito arriba sobre la cola de limpieza, los adjuntos, Restaurar compras, las gráficas por vivienda, los lotes atómicos y las respuestas de IA.
 
 ### Mejorado
+- La hora y la batería se ven sobre el fondo claro en Android 15 y posteriores.
 - **Estimación, no certificado**: el aviso se ve en el informe, en lo que se comparte (informe y plan) y en la ficha de Play; los consejos de IA ya no dan por abiertas las ayudas y la versión de «Sobre la app» es la real.
 - **Tema**: tarjetas, diálogos y menús sin el tono lila de Material, y texto con un interlineado proporcional al tamaño.
 - **Observabilidad**: Crashlytics recibe un identificador seudónimo (SHA-256 del uid, sin datos personales) y la versión en cada fallo; un despliegue completo ya no pisa `precio_electricidad` de Remote Config.

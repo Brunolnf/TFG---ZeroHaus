@@ -90,6 +90,11 @@ class PromptIATest(unittest.TestCase):
         self.assertIn("consumo_luz_real_factura_kwh_anio", con)
         self.assertIn("potenciaContratadaKw", con)
 
+    def test_no_da_por_abiertas_las_ayudas(self):
+        prompt = main._prompt_ia(self.INFORME, self.VIVIENDA, "Español")
+        self.assertNotIn("PREE", prompt)
+        self.assertIn("web oficial", prompt)
+
     def test_pide_responder_en_el_idioma_de_la_app(self):
         self.assertIn("«Deutsch»", main._prompt_ia(self.INFORME, self.VIVIENDA, "Deutsch"))
 

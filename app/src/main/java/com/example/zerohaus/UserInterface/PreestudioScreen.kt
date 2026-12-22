@@ -90,7 +90,7 @@ fun PreestudioScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (estado.cargandoViviendas || estado.viviendas.isNotEmpty()) {
-                    Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                    Card(shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(14.dp)) {
                             CabeceraSeccion(
                                 iconoColorFondo = Color(0xFFECFDF5),
@@ -142,7 +142,7 @@ fun PreestudioScreen(
                 }
 
                 // Datos básicos
-                Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Card(shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp)) {
                         CabeceraSeccion(Color(0xFFD1FAE5), Color(0xFF065F46), Icons.Default.Info, c.preDatosBasicos)
                         Spacer(Modifier.height(10.dp))
@@ -170,7 +170,7 @@ fun PreestudioScreen(
                 }
 
                 // Envolvente térmica
-                Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Card(shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp)) {
                         CabeceraSeccion(Color(0xFFDBEAFE), Color(0xFF2563EB), Icons.Default.Warning, c.preEnvolvente)
                         Spacer(Modifier.height(10.dp))
@@ -185,7 +185,7 @@ fun PreestudioScreen(
                 }
 
                 // Sistemas energéticos
-                Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Card(shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp)) {
                         CabeceraSeccion(Color(0xFFEDE9FE), Color(0xFF7C3AED), Icons.Default.Build, c.preSistemas)
                         Spacer(Modifier.height(10.dp))
@@ -216,7 +216,7 @@ fun PreestudioScreen(
                 }
 
                 // Ubicación
-                Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Card(shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp)) {
                         CabeceraSeccion(Color(0xFFFFEDD5), Color(0xFFEA580C), Icons.Default.LocationOn, c.preUbicacion)
                         Spacer(Modifier.height(10.dp))
@@ -307,7 +307,7 @@ private fun TarjetaFactura(estado: PreestudioEstado, viewModel: PreestudioViewMo
         if (uri != null) viewModel.leerFactura(ctx.applicationContext, uri)
     }
 
-    Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+    Card(shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp)) {
             CabeceraSeccion(Color(0xFFFEF9C3), Color(0xFFCA8A04), Icons.Default.Bolt, c.facTitulo)
             Spacer(Modifier.height(8.dp))

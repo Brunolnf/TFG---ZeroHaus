@@ -173,7 +173,7 @@ private fun generarPdf(context: Context, informe: InformeEnergetico): File {
         paint.textSize = 9f
         paint.isFakeBoldText = false
         canvas.drawText(recortar(textoFactura(informe, c), paint, pageWidth - 68f), 34f, y + 31f, paint)
-        y += 54f
+        y += 64f
     }
 
     if (informe.recomendaciones.isNotEmpty()) {
