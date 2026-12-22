@@ -13,7 +13,7 @@ ZeroHaus
 ## Descripción breve (máx. 80 caracteres)
 
 ```
-Etiqueta energética de tu casa, cómo ahorrar y profesionales que te ayudan.
+Etiqueta energética estimada, cómo ahorrar y profesionales que te ayudan.
 ```
 
 ## Descripción completa (máx. 4000 caracteres)
@@ -23,10 +23,10 @@ ZeroHaus te ayuda a entender cuánta energía gasta tu vivienda, qué mejoras te
 
 🏠 TU INFORME ENERGÉTICO EN 2 MINUTOS
 Describe tu vivienda (superficie, año, provincia, ventanas, aislamiento, calefacción, agua caliente, fotovoltaica, ocupantes…) y obtén:
-  ▸ Etiqueta energética de la A a la G por kWh/m²·año
+  ▸ Etiqueta energética estimada, de la A a la G por kWh/m²·año
   ▸ Consumo, emisiones de CO₂ y coste anual estimados
   ▸ Las mejoras que más ahorran, con su ahorro en euros al año
-El cálculo se basa en el Código Técnico de la Edificación (zonas climáticas del CTE DB-HE) y en los coeficientes oficiales del RITE, y la etiqueta se calcula, como la del certificado, con la energía primaria no renovable.
+Es una estimación orientativa: usa las zonas climáticas del Código Técnico de la Edificación, factores de emisión oficiales y valores medios de referencia. No es un certificado energético.
 
 🧾 TU FACTURA DE LA LUZ CON IA
 Haz una foto o sube el PDF de tu factura: ZeroHaus lee el consumo, el importe y la potencia contratada y calcula el coste y los ahorros con el precio que pagas de verdad. La factura no se guarda.
@@ -38,7 +38,7 @@ Marca varias mejoras (aerotermia, aislamiento, ventanas, placas solares…) y mi
 ZeroHaus ordena las mejoras empezando por la que antes se amortiza, con la etiqueta que alcanzas en cada paso. Compártelo en PDF.
 
 ✨ CONSEJOS PERSONALIZADOS CON IA
-Recibe recomendaciones adaptadas a tu vivienda y a tu zona: qué hacer primero, trucos que no cuestan nada y ayudas públicas disponibles. Sin enviar tus datos personales.
+Recibe recomendaciones adaptadas a tu vivienda y a tu zona: qué hacer primero, trucos que no cuestan nada y dónde consultar las ayudas públicas. Sin enviar tus datos personales.
 
 📊 HISTORIAL Y GRÁFICAS
 Guarda tus informes, compáralos y sigue la evolución de tu consumo. Exporta cualquier informe en PDF.
@@ -101,7 +101,7 @@ https://zerohaus-2a865.web.app/privacidad
 
 ---
 
-## PROPUESTA para la 2.4.0 (pendiente de tu OK; la ficha de arriba es la publicada con la 2.3)
+## PROPUESTA para la 2.4.0 (pendiente de tu OK; la ficha de arriba ya lleva los avisos de estimación: cópiala entera, no solo estos bloques)
 
 No hay ninguna función de la ficha actual que haya desaparecido. Faltan las nuevas (denunciar y bloquear, gráficas por vivienda). Los pagos con retención y los certificados no se mencionan: se publican apagados (interruptores de Remote Config) y no deben anunciarse hasta activarlos. Cambios, bloque a bloque de la descripción completa:
 
@@ -132,6 +132,6 @@ Crea tu perfil, recibe clientes y consulta tus estadísticas: visitas, contactos
   ▸ Denuncia y bloqueo de usuarios
 ```
 
-**5. Nombre del archivo y título:** cambiar «ZeroHaus 2.3» por «ZeroHaus 2.4» al publicar. La descripción breve, la categoría y las etiquetas siguen igual.
+**5. Nombre del archivo y título:** cambiar «ZeroHaus 2.3» por «ZeroHaus 2.4» al publicar. La categoría y las etiquetas siguen igual.
 
 **6. Capturas y gráfico de funciones:** añadir una captura del botón de denunciar/bloquear (sin la del distintivo de certificado: no se anuncia hasta activarlos) y sustituir la de gráficas por la del selector de vivienda (se hacen con la build final, en el móvil).

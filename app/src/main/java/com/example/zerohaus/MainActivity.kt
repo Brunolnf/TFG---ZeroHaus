@@ -14,6 +14,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -94,6 +95,16 @@ class MainActivity : ComponentActivity() {
                 "Claro" -> false
                 "Oscuro" -> true
                 else -> systemDark
+            }
+            // Desde Android 15 la app se dibuja bajo las barras del sistema: sin esto la
+            // hora y la batería salen en blanco sobre el fondo claro
+            if (Build.VERSION.SDK_INT >= 35) {
+                SideEffect {
+                    WindowCompat.getInsetsController(window, window.decorView).apply {
+                        isAppearanceLightStatusBars = !darkTheme
+                        isAppearanceLightNavigationBars = !darkTheme
+                    }
+                }
             }
             val cadenas = remember(AppEstado.idioma) { getCadenas(AppEstado.idioma) }
             // Contexto de los informes de Crashlytics (idioma y tipo de usuario)

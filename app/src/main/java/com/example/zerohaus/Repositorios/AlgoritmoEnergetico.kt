@@ -5,12 +5,15 @@ import com.example.zerohaus.Modelos.Recomendacion
 import com.example.zerohaus.Modelos.Vivienda
 
 /**
- * Cálculo de eficiencia energética simplificado basado en los parámetros del CTE
- * (Código Técnico de la Edificación, DB HE - Ahorro de Energía) y en los factores
- * de conversión del IDAE (Instituto para la Diversificación y Ahorro de la Energía).
+ * Estimación orientativa de eficiencia energética: no es un certificado ni
+ * aplica el procedimiento oficial del RD 390/2021.
  *
- * La clasificación energética (A–G) sigue la escala de etiquetado energético de
- * edificios establecida en el RD 390/2021.
+ * Son datos oficiales las zonas climáticas (CTE DB-HE), los factores de emisión
+ * y de energía primaria (documento reconocido del RITE, 2016) y los
+ * 28 L/persona·día de agua caliente sanitaria.
+ *
+ * El resto son valores orientativos propios: demandas de referencia, factores
+ * de la envolvente, rendimientos, costes y límites de las letras A–G.
  */
 object AlgoritmoEnergetico {
 
@@ -338,7 +341,9 @@ object AlgoritmoEnergetico {
 
     /**
      * Escala A–G sobre energía primaria no renovable de calefacción,
-     * refrigeración y ACS (kWh/m²·año), como el certificado del RD 390/2021.
+     * refrigeración y ACS (kWh/m²·año). Es el mismo indicador que usa el
+     * certificado, pero los límites de cada letra son orientativos y propios:
+     * no son los de la escala oficial.
      * Al trabajar por m² y con ocupación estándar, la letra NO depende del
      * tamaño: un chalet eficiente y un estudio eficiente obtienen la misma.
      */

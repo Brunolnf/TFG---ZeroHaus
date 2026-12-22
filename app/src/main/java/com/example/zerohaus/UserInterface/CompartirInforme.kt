@@ -75,6 +75,16 @@ private fun generarPdf(context: Context, informe: InformeEnergetico): File {
 
     var y = 0f
 
+    // El aviso ocupa varias líneas en casi todos los idiomas: se mide antes
+    // para que las recomendaciones no se le echen encima
+    paint.color = gris
+    paint.textSize = 8f
+    val aviso = parrafo(
+        "© ${Calendar.getInstance().get(Calendar.YEAR)} ZeroHaus. ${c.pdfAviso}",
+        paint, pageWidth - 48, maxLineas = 4, alineacion = Layout.Alignment.ALIGN_CENTER
+    )
+    val pieArriba = pageHeight - 22f - aviso.height
+
     paint.color = verde
     canvas.drawRect(0f, 0f, pageWidth.toFloat(), 80f, paint)
 
@@ -163,7 +173,7 @@ private fun generarPdf(context: Context, informe: InformeEnergetico): File {
         paint.textSize = 9f
         paint.isFakeBoldText = false
         canvas.drawText(recortar(textoFactura(informe, c), paint, pageWidth - 68f), 34f, y + 31f, paint)
-        y += 54f
+        y += 64f
     }
 
     if (informe.recomendaciones.isNotEmpty()) {
@@ -178,8 +188,10 @@ private fun generarPdf(context: Context, informe: InformeEnergetico): File {
         canvas.drawText(c.pdfMejoras, 24f, y, paint)
         y += 20f
 
+        // Con muchas mejoras las tarjetas se juntan un poco para que quepan todas
+        val paso = pasoTarjetas(pieArriba - y, informe.recomendaciones.size)
         informe.recomendaciones.forEach { rec ->
-            if (y > pageHeight - 80f) return@forEach
+            if (y + ALTO_TARJETA > pieArriba) return@forEach
             paint.color = verdeFondo
             canvas.drawRoundRect(RectF(24f, y, (pageWidth - 24).toFloat(), y + 46f), 6f, 6f, paint)
             paint.color = verde
@@ -198,22 +210,16 @@ private fun generarPdf(context: Context, informe: InformeEnergetico): File {
             paint.textSize = 9f
             paint.isFakeBoldText = false
             canvas.drawText(if (rec.ahorroEuros > 0) "${c.infAhorroEstimado}: ${Formato.formatMonedaAnual(rec.ahorroEuros, 0)} (${rec.ahorroEstimado}%)" else "${c.infAhorroEstimado}: ${rec.ahorroEstimado}%", 80f, y + 36f, paint)
-            y += 56f
+            y += paso
         }
     }
 
     paint.color = gris
     paint.textSize = 8f
     paint.isFakeBoldText = false
+    aviso.dibujarEn(canvas, 24f, pieArriba)
     paint.textAlign = Paint.Align.CENTER
-    canvas.drawText(
-        c.pdfGenerado,
-        pageWidth / 2f, (pageHeight - 22).toFloat(), paint
-    )
-    canvas.drawText(
-        "© ${Calendar.getInstance().get(Calendar.YEAR)} ZeroHaus. ${c.pdfAviso}",
-        pageWidth / 2f, (pageHeight - 10).toFloat(), paint
-    )
+    canvas.drawText(c.pdfGenerado, pageWidth / 2f, (pageHeight - 10).toFloat(), paint)
 
     doc.finishPage(page)
 
@@ -238,6 +244,13 @@ private fun textoFactura(informe: InformeEnergetico, c: AppCadenas): String = bu
     if (informe.consumoLuzEstimado > 0) add("${c.infFactEstimado}: ${Formato.formatEnergiaAnual(informe.consumoLuzEstimado, 0)}")
     if (informe.precioLuz > 0) add("${c.infFactPrecio}: ${Formato.formatMoneda(informe.precioLuz, 3)}/kWh")
 }.joinToString(" · ")
+
+/** Alto de la tarjeta de una mejora en el PDF. */
+internal const val ALTO_TARJETA = 46f
+
+/** Distancia entre el inicio de dos tarjetas para que [n] quepan en [alto] puntos (sin solaparse). */
+internal fun pasoTarjetas(alto: Float, n: Int): Float =
+    if (n < 2) 56f else ((alto - ALTO_TARJETA - 6f) / (n - 1)).coerceIn(48f, 56f)
 
 /** Corta [texto] con «…» para que no pase de [anchoMax] puntos con [paint]. */
 internal fun recortar(texto: String, paint: Paint, anchoMax: Float): String {
@@ -314,6 +327,7 @@ private fun buildTextoInforme(informe: InformeEnergetico): String {
             }
             appendLine()
         }
+        appendLine(c.pdfAviso)
         appendLine(c.pdfGenerado)
     }
 }

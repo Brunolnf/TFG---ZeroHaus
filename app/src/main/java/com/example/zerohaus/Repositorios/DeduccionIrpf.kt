@@ -4,8 +4,9 @@ import java.time.LocalDate
 
 /**
  * Deducciones del IRPF por obras de mejora de la eficiencia energética en la
- * vivienda habitual o alquilada (DA 50ª de la Ley del IRPF, prorrogadas por el
- * RDL 16/2025 para obras hechas hasta el 31/12/2026):
+ * vivienda habitual o alquilada (DA 50ª de la Ley del IRPF, con la prórroga
+ * vigente del RDL 7/2026, BOE-A-2026-6544, para obras hechas hasta el
+ * 31/12/2026):
  *  - 20 % si la demanda de calefacción y refrigeración baja al menos un 7 %
  *    (base máxima 5.000 €, así que como mucho 1.000 €).
  *  - 40 % si el consumo de energía primaria no renovable baja al menos un

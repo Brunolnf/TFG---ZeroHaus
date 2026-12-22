@@ -60,7 +60,7 @@
 - 2026-12-10:
   - Alertas de Crashlytics completadas (B3) y presupuesto de coste comprobado (B2: 5 €/mes, ya existía).
   - Remote Config v13 con los 5 parámetros nuevos apagados o con sus valores por defecto.
-  - AAB 2.4.0 firmado y mapping subido a Crashlytics.
+  - AAB 2.4.0 firmado y mapping subido a Crashlytics (obsoleto: el #81 cambia la app; subir a Play el generado después).
   - Nivel de API 36 y páginas de 16 KB comprobados (#73).
   - Arreglada la compilación en Android Studio (#72).
   - Dependabot: #64 fusionado; #71 y #63 en espera hasta después de publicar.

@@ -511,7 +511,13 @@ private fun SwitchRow(
         Switch(
             checked = checked,
             onCheckedChange = onChange,
-            colors = SwitchDefaults.colors(checkedTrackColor = colorActivo)
+            // Apagado, los colores por defecto se pierden sobre la tarjeta
+            colors = SwitchDefaults.colors(
+                checkedTrackColor = colorActivo,
+                uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+                uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                uncheckedBorderColor = MaterialTheme.colorScheme.outlineVariant
+            )
         )
     }
 }

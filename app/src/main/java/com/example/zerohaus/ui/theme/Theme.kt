@@ -2,7 +2,6 @@ package com.example.zerohaus.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -25,6 +24,14 @@ private val LightColorScheme = lightColorScheme(
     onSurface = Color(0xFF111827),
     surfaceVariant = Color(0xFFF3F4F6),
     onSurfaceVariant = Color(0xFF6B7280),
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color.White,
+    surfaceContainer = Color.White,
+    surfaceContainerHigh = Color.White,
+    surfaceContainerHighest = Color.White,
+    surfaceBright = Color.White,
+    surfaceDim = Color(0xFFE5E7EB),
+    surfaceTint = Color(0xFF16A34A),
     outline = Color(0xFFE5E7EB),
     outlineVariant = Color(0xFFD1D5DB),
     error = Color(0xFFDC2626),
@@ -52,6 +59,14 @@ private val DarkColorScheme = darkColorScheme(
     onSurface = Color(0xFFE5E7EB),
     surfaceVariant = Color(0xFF23252E),
     onSurfaceVariant = Color(0xFF9CA3AF),
+    surfaceContainerLowest = Color(0xFF0D0F13),
+    surfaceContainerLow = Color(0xFF1A1C23),
+    surfaceContainer = Color(0xFF23252E),
+    surfaceContainerHigh = Color(0xFF23252E),
+    surfaceContainerHighest = Color(0xFF1A1C23),
+    surfaceBright = Color(0xFF23252E),
+    surfaceDim = Color(0xFF111318),
+    surfaceTint = Color(0xFF22C55E),
     outline = Color(0xFF374151),
     outlineVariant = Color(0xFF4B5563),
     error = Color(0xFFF87171),
@@ -72,7 +87,7 @@ fun ZeroHausTheme(
 
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = Typography(),
+        typography = Typography,
         content = content
     )
 }

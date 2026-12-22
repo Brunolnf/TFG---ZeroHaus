@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.zerohaus.BuildConfig
 import com.example.zerohaus.Util.LocalCadenas
 
 /**
@@ -48,7 +49,7 @@ fun SobreAppScreen(onVolver: () -> Unit = {}) {
             Spacer(Modifier.height(12.dp))
             ZeroHausLogo(size = 64.dp)
             Text("ZeroHaus", fontWeight = FontWeight.Bold, fontSize = 24.sp, color = verde)
-            Text(c.sobreVersion, color = gris, fontSize = 13.sp)
+            Text(c.sobreVersion.replace("{n}", BuildConfig.VERSION_NAME), color = gris, fontSize = 13.sp)
 
             Card(
                 shape = RoundedCornerShape(16.dp),
