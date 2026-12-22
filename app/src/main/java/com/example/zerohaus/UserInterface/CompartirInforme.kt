@@ -188,8 +188,10 @@ private fun generarPdf(context: Context, informe: InformeEnergetico): File {
         canvas.drawText(c.pdfMejoras, 24f, y, paint)
         y += 20f
 
+        // Con muchas mejoras las tarjetas se juntan un poco para que quepan todas
+        val paso = pasoTarjetas(pieArriba - y, informe.recomendaciones.size)
         informe.recomendaciones.forEach { rec ->
-            if (y + 46f > pieArriba) return@forEach
+            if (y + ALTO_TARJETA > pieArriba) return@forEach
             paint.color = verdeFondo
             canvas.drawRoundRect(RectF(24f, y, (pageWidth - 24).toFloat(), y + 46f), 6f, 6f, paint)
             paint.color = verde
@@ -208,7 +210,7 @@ private fun generarPdf(context: Context, informe: InformeEnergetico): File {
             paint.textSize = 9f
             paint.isFakeBoldText = false
             canvas.drawText(if (rec.ahorroEuros > 0) "${c.infAhorroEstimado}: ${Formato.formatMonedaAnual(rec.ahorroEuros, 0)} (${rec.ahorroEstimado}%)" else "${c.infAhorroEstimado}: ${rec.ahorroEstimado}%", 80f, y + 36f, paint)
-            y += 56f
+            y += paso
         }
     }
 
@@ -242,6 +244,13 @@ private fun textoFactura(informe: InformeEnergetico, c: AppCadenas): String = bu
     if (informe.consumoLuzEstimado > 0) add("${c.infFactEstimado}: ${Formato.formatEnergiaAnual(informe.consumoLuzEstimado, 0)}")
     if (informe.precioLuz > 0) add("${c.infFactPrecio}: ${Formato.formatMoneda(informe.precioLuz, 3)}/kWh")
 }.joinToString(" · ")
+
+/** Alto de la tarjeta de una mejora en el PDF. */
+internal const val ALTO_TARJETA = 46f
+
+/** Distancia entre el inicio de dos tarjetas para que [n] quepan en [alto] puntos (sin solaparse). */
+internal fun pasoTarjetas(alto: Float, n: Int): Float =
+    if (n < 2) 56f else ((alto - ALTO_TARJETA - 0.5f) / (n - 1)).coerceIn(48f, 56f)
 
 /** Corta [texto] con «…» para que no pase de [anchoMax] puntos con [paint]. */
 internal fun recortar(texto: String, paint: Paint, anchoMax: Float): String {

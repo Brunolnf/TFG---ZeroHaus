@@ -94,6 +94,7 @@ class PromptIATest(unittest.TestCase):
         prompt = main._prompt_ia(self.INFORME, self.VIVIENDA, "Español")
         self.assertNotIn("PREE", prompt)
         self.assertIn("web oficial", prompt)
+        self.assertIn("no afirmes que están abiertas", prompt)
 
     def test_pide_responder_en_el_idioma_de_la_app(self):
         self.assertIn("«Deutsch»", main._prompt_ia(self.INFORME, self.VIVIENDA, "Deutsch"))
