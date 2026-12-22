@@ -51,6 +51,11 @@ class TraduccionesTest {
     }
 
     @Test
+    fun `la versión de Sobre la app lleva el marcador en los 14 idiomas`() {
+        cadenas.forEachIndexed { i, c -> assertTrue(idiomas[i], "{n}" in c.sobreVersion) }
+    }
+
+    @Test
     fun `los 14 idiomas tienen exactamente las mismas claves`() {
         val claves = getCadenas("Español").textos.keys
         assertTrue("debería haber cientos de textos", claves.size > 500)

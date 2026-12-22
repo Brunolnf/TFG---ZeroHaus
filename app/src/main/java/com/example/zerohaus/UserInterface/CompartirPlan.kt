@@ -93,6 +93,7 @@ private fun textoPlan(
     }
     appendLine()
     appendLine(c.simAviso)
+    appendLine(c.pdfAviso)
     appendLine(c.pdfGenerado)
 }
 
@@ -137,10 +138,20 @@ private fun generarPdfPlan(
     paint.textSize = 10f
     var y = 98f + parrafo(c.planSub, paint, ancho - 48).dibujarEn(canvas, 24f, 98f) + 20f
 
+    // El pie se mide antes: los pasos y el resumen no pueden taparlo
+    paint.color = gris
+    paint.textSize = 8f
+    val aviso = parrafo(
+        "${c.simAviso}\n${c.pdfAviso}", paint, ancho - 48,
+        maxLineas = 7, alineacion = Layout.Alignment.ALIGN_CENTER
+    )
+    val pieArriba = alto - 22f - aviso.height
+
     // Pasos
     val deducciones = deduccionPorPaso(etapas)
     etapas.forEachIndexed { i, e ->
-        if (y > alto - 140f) return@forEachIndexed
+        // Tras el último paso tiene que caber el resumen (6 + 58 puntos)
+        if (y + 62f + 64f > pieArriba) return@forEachIndexed
         paint.color = grisClaro
         canvas.drawRoundRect(RectF(24f, y, (ancho - 24).toFloat(), y + 54f), 8f, 8f, paint)
         paint.color = verde
@@ -198,11 +209,10 @@ private fun generarPdfPlan(
         )
     }
 
-    // Pie: el aviso, entero aunque ocupe dos líneas, encima de la firma
+    // Pie: los avisos, enteros aunque ocupen varias líneas, encima de la firma
     paint.color = gris
     paint.textSize = 8f
-    val aviso = parrafo(c.simAviso, paint, ancho - 48, alineacion = Layout.Alignment.ALIGN_CENTER)
-    aviso.dibujarEn(canvas, 24f, alto - 22f - aviso.height)
+    aviso.dibujarEn(canvas, 24f, pieArriba)
     paint.textAlign = Paint.Align.CENTER
     canvas.drawText(c.pdfGenerado, ancho / 2f, (alto - 10).toFloat(), paint)
 

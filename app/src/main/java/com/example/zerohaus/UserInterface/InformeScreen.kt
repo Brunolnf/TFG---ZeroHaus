@@ -184,6 +184,8 @@ fun InformeScreen(
                             Text(c.infEnergiaPrimaria, color = gris, fontSize = 12.sp)
                             Text(Formato.formatIntensidad(informe.energiaPrimariaM2), fontWeight = FontWeight.Medium)
                         }
+                        Spacer(Modifier.height(8.dp))
+                        Text(c.pdfAviso, color = gris, fontSize = 12.sp)
                     }
                 }
 

@@ -75,6 +75,16 @@ private fun generarPdf(context: Context, informe: InformeEnergetico): File {
 
     var y = 0f
 
+    // El aviso ocupa varias líneas en casi todos los idiomas: se mide antes
+    // para que las recomendaciones no se le echen encima
+    paint.color = gris
+    paint.textSize = 8f
+    val aviso = parrafo(
+        "© ${Calendar.getInstance().get(Calendar.YEAR)} ZeroHaus. ${c.pdfAviso}",
+        paint, pageWidth - 48, maxLineas = 4, alineacion = Layout.Alignment.ALIGN_CENTER
+    )
+    val pieArriba = pageHeight - 22f - aviso.height
+
     paint.color = verde
     canvas.drawRect(0f, 0f, pageWidth.toFloat(), 80f, paint)
 
@@ -179,7 +189,7 @@ private fun generarPdf(context: Context, informe: InformeEnergetico): File {
         y += 20f
 
         informe.recomendaciones.forEach { rec ->
-            if (y > pageHeight - 80f) return@forEach
+            if (y + 46f > pieArriba) return@forEach
             paint.color = verdeFondo
             canvas.drawRoundRect(RectF(24f, y, (pageWidth - 24).toFloat(), y + 46f), 6f, 6f, paint)
             paint.color = verde
@@ -205,15 +215,9 @@ private fun generarPdf(context: Context, informe: InformeEnergetico): File {
     paint.color = gris
     paint.textSize = 8f
     paint.isFakeBoldText = false
+    aviso.dibujarEn(canvas, 24f, pieArriba)
     paint.textAlign = Paint.Align.CENTER
-    canvas.drawText(
-        c.pdfGenerado,
-        pageWidth / 2f, (pageHeight - 22).toFloat(), paint
-    )
-    canvas.drawText(
-        "© ${Calendar.getInstance().get(Calendar.YEAR)} ZeroHaus. ${c.pdfAviso}",
-        pageWidth / 2f, (pageHeight - 10).toFloat(), paint
-    )
+    canvas.drawText(c.pdfGenerado, pageWidth / 2f, (pageHeight - 10).toFloat(), paint)
 
     doc.finishPage(page)
 
@@ -314,6 +318,7 @@ private fun buildTextoInforme(informe: InformeEnergetico): String {
             }
             appendLine()
         }
+        appendLine(c.pdfAviso)
         appendLine(c.pdfGenerado)
     }
 }

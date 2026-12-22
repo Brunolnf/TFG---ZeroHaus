@@ -23,10 +23,10 @@ ZeroHaus te ayuda a entender cuánta energía gasta tu vivienda, qué mejoras te
 
 🏠 TU INFORME ENERGÉTICO EN 2 MINUTOS
 Describe tu vivienda (superficie, año, provincia, ventanas, aislamiento, calefacción, agua caliente, fotovoltaica, ocupantes…) y obtén:
-  ▸ Etiqueta energética de la A a la G por kWh/m²·año
+  ▸ Etiqueta energética estimada, de la A a la G por kWh/m²·año
   ▸ Consumo, emisiones de CO₂ y coste anual estimados
   ▸ Las mejoras que más ahorran, con su ahorro en euros al año
-El cálculo se basa en el Código Técnico de la Edificación (zonas climáticas del CTE DB-HE) y en los coeficientes oficiales del RITE, y la etiqueta se calcula, como la del certificado, con la energía primaria no renovable.
+Es una estimación orientativa: usa las zonas climáticas del Código Técnico de la Edificación, factores de emisión oficiales y valores medios de referencia. No es un certificado energético.
 
 🧾 TU FACTURA DE LA LUZ CON IA
 Haz una foto o sube el PDF de tu factura: ZeroHaus lee el consumo, el importe y la potencia contratada y calcula el coste y los ahorros con el precio que pagas de verdad. La factura no se guarda.
